@@ -10,7 +10,6 @@ const BASE_URL = "http://localhost/api/v1";
 describe("Integration Tests: Tahap 2 (Customer / CRM Module)", () => {
   let ownerToken: string;
   let adminToken: string;
-  let warehouseToken: string;
 
   before(async () => {
     await setupInMemoryStore();
@@ -30,27 +29,9 @@ describe("Integration Tests: Tahap 2 (Customer / CRM Module)", () => {
       body: JSON.stringify({ email: "admin@jastipops.com", password: "Password123!" }),
     });
     adminToken = (await adminRes.json()).data.tokens.accessToken;
-
-    // Login Warehouse
-    const warehouseRes = await app.request(`${BASE_URL}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-api-key": API_KEY },
-      body: JSON.stringify({ email: "warehouse@jastipops.com", password: "Password123!" }),
-    });
-    warehouseToken = (await warehouseRes.json()).data.tokens.accessToken;
   });
 
   describe("RBAC Access Control (/customers)", () => {
-    it("should reject Warehouse from accessing /customers with 403 FORBIDDEN (AC1)", async () => {
-      const res = await app.request(`${BASE_URL}/customers`, {
-        method: "GET",
-        headers: { "x-api-key": API_KEY, Authorization: `Bearer ${warehouseToken}` },
-      });
-      assert.strictEqual(res.status, 403);
-      const body = await res.json();
-      assert.strictEqual(body.error.code, ERROR_CODES.FORBIDDEN);
-    });
-
     it("should reject unauthenticated request with 401 UNAUTHENTICATED", async () => {
       const res = await app.request(`${BASE_URL}/customers`, {
         method: "GET",
@@ -99,6 +80,7 @@ describe("Integration Tests: Tahap 2 (Customer / CRM Module)", () => {
       assert.strictEqual(body.data.name, "Siti Rahma");
       assert.strictEqual(body.data.phoneWa, "6281298765432"); // normalized!
       assert.strictEqual(body.data.tag, CUSTOMER_TAGS.VIP);
+      assert.strictEqual(body.data.mustPayFull, false);
       assert.strictEqual(body.data.waOptIn, true);
 
       createdCustomerId = body.data.id;
@@ -199,6 +181,7 @@ describe("Integration Tests: Tahap 2 (Customer / CRM Module)", () => {
         body: JSON.stringify({
           notes: "Pelanggan langganan jastip kosmetik",
           address: "Jl. Melati No. 10",
+          mustPayFull: true,
         }),
       });
 
@@ -206,6 +189,7 @@ describe("Integration Tests: Tahap 2 (Customer / CRM Module)", () => {
       const body = await res.json();
       assert.strictEqual(body.data.notes, "Pelanggan langganan jastip kosmetik");
       assert.strictEqual(body.data.address, "Jl. Melati No. 10");
+      assert.strictEqual(body.data.mustPayFull, true);
     });
 
     it("should get customer order history and balance summary via GET /customers/:id/orders (CUS-4)", async () => {

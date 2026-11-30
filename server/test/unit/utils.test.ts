@@ -86,18 +86,17 @@ describe("Unit Tests: Utilities", () => {
     });
   });
 
-  describe("Sanitizer for Role (D14, AC1, AC2)", () => {
+  describe("Sanitizer for Role (PRD v2 §8)", () => {
     const rawData = {
-      orderId: "ORD-001",
+      batchId: "BATCH-001",
       customerName: "Budi",
       phoneWa: "628123456789",
       address: "Jl. Sudirman No. 1",
-      sellPriceIdr: 100000,
-      feeIdr: 25000,
+      rateIdr: 16350,
       actualCostForeign: 50.5,
-      actualCostIdr: 80000,
-      costRate: 15500,
-      profit: 20000,
+      actualRateIdr: 16100,
+      costs: [{ id: "cost-1", type: "INTL_SHIPPING", amountIdr: 250000 }],
+      profit: 200000,
     };
 
     it("should preserve all fields for OWNER", () => {
@@ -105,28 +104,15 @@ describe("Unit Tests: Utilities", () => {
       assert.deepStrictEqual(sanitized, rawData);
     });
 
-    it("should strip cost/modal and profit fields for ADMIN (AC2)", () => {
+    it("should strip actualCostForeign, actualRateIdr, costs, and profit for ADMIN", () => {
       const sanitized = sanitizeForRole(USER_ROLES.ADMIN, rawData);
       assert.strictEqual(sanitized.actualCostForeign, undefined);
-      assert.strictEqual(sanitized.actualCostIdr, undefined);
-      assert.strictEqual(sanitized.costRate, undefined);
+      assert.strictEqual(sanitized.actualRateIdr, undefined);
+      assert.strictEqual(sanitized.costs, undefined);
       assert.strictEqual(sanitized.profit, undefined);
       // Operational fields preserved for Admin
-      assert.strictEqual(sanitized.sellPriceIdr, 100000);
+      assert.strictEqual(sanitized.rateIdr, 16350);
       assert.strictEqual(sanitized.phoneWa, "628123456789");
-    });
-
-    it("should strip cost/modal, profit, pricing, and personal data for WAREHOUSE (AC1)", () => {
-      const sanitized = sanitizeForRole(USER_ROLES.WAREHOUSE, rawData);
-      assert.strictEqual(sanitized.actualCostForeign, undefined);
-      assert.strictEqual(sanitized.costRate, undefined);
-      assert.strictEqual(sanitized.profit, undefined);
-      assert.strictEqual(sanitized.sellPriceIdr, undefined);
-      assert.strictEqual(sanitized.feeIdr, undefined);
-      assert.strictEqual(sanitized.phoneWa, undefined);
-      assert.strictEqual(sanitized.address, undefined);
-      // Safe operational field preserved
-      assert.strictEqual(sanitized.orderId, "ORD-001");
     });
   });
 

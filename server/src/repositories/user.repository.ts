@@ -10,7 +10,6 @@ export interface UserEntity {
   isActive: boolean;
   mustChangePassword: boolean;
   lastLoginAt: Date | null;
-  refreshToken?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -150,13 +149,6 @@ export class UserRepository {
         password: passwordHash,
         mustChangePassword,
       },
-    });
-  }
-
-  async updateRefreshToken(userId: string, refreshToken: string | null): Promise<void> {
-    await db.user.update({
-      where: { id: userId },
-      data: { refreshToken },
     });
   }
 

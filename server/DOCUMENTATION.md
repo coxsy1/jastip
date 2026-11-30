@@ -1,6 +1,6 @@
 # JastipOps Backend — Developer Documentation
 
-> Versi dokumen: **1.2** · Terakhir diperbarui: **2026-11-20**
+> Versi dokumen: **2.0** · Terakhir diperbarui: **2026-11-30**
 > Stack: **Node.js 22 · Hono 4 · TypeScript · Prisma 7 · PostgreSQL**
 
 ---
@@ -30,8 +30,8 @@
 jastip/
 ├── server/                        ← Backend (Node.js + Hono)
 │   ├── prisma/
-│   │   ├── schema.prisma          ← Model DB (User, RefreshToken, AuditLog, Customer)
-│   │   ├── seed.ts                ← Seed data awal (Owner, Admin, Warehouse)
+│   │   ├── schema.prisma          ← Model DB (User, RefreshToken, AuditLog, Customer, Store, Batch, BatchCost)
+│   │   ├── seed.ts                ← Seed data awal (Owner, Admin, Store IHERB)
 │   │   └── migrations/            ← File SQL migrasi
 │   ├── src/
 │   │   ├── app.ts                 ← Hono app instance + global middleware & error handler
@@ -39,59 +39,71 @@ jastip/
 │   │   ├── config/
 │   │   │   └── index.ts           ← Config loader (YAML + .env + Zod fail-fast)
 │   │   ├── constants/
-│   │   │   └── index.ts           ← USER_ROLES, CUSTOMER_TAGS, HTTP_STATUS, ERROR_CODES
+│   │   │   └── index.ts           ← USER_ROLES, CUSTOMER_TAGS, FEE_TYPES, ALLOCATE_BY, BATCH_STATUSES, BATCH_STATUS_TRANSITIONS, BATCH_COST_TYPES, HTTP_STATUS, ERROR_CODES
 │   │   ├── controllers/
 │   │   │   ├── auth.controller.ts     ← Handler HTTP Auth
 │   │   │   ├── user.controller.ts     ← Handler HTTP User Management
-│   │   │   └── customer.controller.ts ← Handler HTTP Customer CRM
+│   │   │   ├── customer.controller.ts ← Handler HTTP Customer CRM
+│   │   │   ├── store.controller.ts    ← Handler HTTP Store CRUD
+│   │   │   └── batch.controller.ts    ← Handler HTTP Batch CRUD + status + rate
 │   │   ├── db/
 │   │   │   └── client.ts          ← Singleton Prisma client (@prisma/adapter-pg)
 │   │   ├── middlewares/
 │   │   │   ├── api-key.middleware.ts  ← Validasi x-api-key timingSafeEqual
-│   │   │   ├── auth.middleware.ts     ← authenticate (JWT) & authorize (RBAC)
+│   │   │   ├── auth.middleware.ts     ← authenticate (JWT) & authorize (RBAC: OWNER, ADMIN)
 │   │   │   └── index.ts
 │   │   ├── repositories/
 │   │   │   ├── user.repository.ts          ← Data access User
 │   │   │   ├── refresh-token.repository.ts ← Data access Multi-device Refresh Tokens
-│   │   │   └── customer.repository.ts      ← Data access Customer (Soft Delete)
+│   │   │   ├── customer.repository.ts      ← Data access Customer (Soft Delete)
+│   │   │   ├── store.repository.ts         ← Data access Store
+│   │   │   └── batch.repository.ts         ← Data access Batch + BatchCost
 │   │   ├── routes/
 │   │   │   ├── index.ts           ← /health probe + modular router mount
 │   │   │   ├── auth.routes.ts     ← Route autentikasi (/auth)
 │   │   │   ├── user.routes.ts     ← Route user management (/users)
-│   │   │   └── customer.routes.ts ← Route customer CRM (/customers)
+│   │   │   ├── customer.routes.ts ← Route customer CRM (/customers)
+│   │   │   ├── store.routes.ts    ← Route store management (/stores)
+│   │   │   ├── batch.routes.ts    ← Route batch management (/batches)
+│   │   │   └── client.routes.ts   ← Stub portal pelanggan (belum masuk PRD v2)
 │   │   ├── services/
 │   │   │   ├── auth.service.ts     ← Business logic autentikasi & token rotation
 │   │   │   ├── user.service.ts     ← Business logic user CRUD & LAST_OWNER_PROTECTED
-│   │   │   └── customer.service.ts ← Business logic customer CRM & duplicate detection
+│   │   │   ├── customer.service.ts ← Business logic customer CRM & duplicate detection
+│   │   │   ├── store.service.ts    ← Business logic store CRUD
+│   │   │   └── batch.service.ts    ← Business logic batch CRUD, status transition, rate change
 │   │   ├── utils/
 │   │   │   ├── error.ts           ← AppError class & factories
 │   │   │   ├── jwt.ts             ← Generate & verify JWT (dengan jti unique nonce)
 │   │   │   ├── password.ts        ← Hash, compare, anti-timing dummy, password policy
-│   │   │   ├── phone.ts           ← Normalisasi WA ke format 628... (CUS-1, AC7)
-│   │   │   ├── rate-limiter.ts    ← InMemoryRateLimiter sliding window (AUTH-4)
-│   │   │   ├── sanitizer.ts       ← sanitizeForRole (D14, AC1, AC2)
-│   │   │   ├── pagination.ts      ← Pagination helpers (D17)
-│   │   │   ├── audit.ts           ← writeAuditLog (D13)
+│   │   │   ├── phone.ts           ← Normalisasi WA ke format 628...
+│   │   │   ├── rate-limiter.ts    ← InMemoryRateLimiter sliding window
+│   │   │   ├── sanitizer.ts       ← sanitizeForRole (strip modal/profit untuk non-Owner)
+│   │   │   ├── pagination.ts      ← Pagination helpers
+│   │   │   ├── audit.ts           ← writeAuditLog
 │   │   │   ├── response.ts        ← JsonResponse class
 │   │   │   └── index.ts
 │   │   └── validators/
 │   │       ├── auth.validator.ts     ← Zod schema auth & user
-│   │       └── customer.validator.ts ← Zod schema customer & WA transform
-│   ├── test/                      ← Test Suite (45 automated tests)
+│   │       ├── customer.validator.ts ← Zod schema customer & WA transform
+│   │       ├── store.validator.ts    ← Zod schema store CRUD
+│   │       └── batch.validator.ts    ← Zod schema batch CRUD, status, rate
+│   ├── test/                      ← Test Suite
 │   │   ├── helpers/
 │   │   │   └── mock-store.ts      ← In-memory test repository harness
 │   │   ├── unit/
 │   │   │   └── utils.test.ts      ← Unit tests utilitas
 │   │   └── integration/
-│   │       ├── auth-user.test.ts  ← End-to-end integration auth & user
-│   │       ├── customer.test.ts   ← End-to-end integration customer CRM
-│   │       └── health.test.ts     ← Health check probe test
+│   │       ├── auth-user.test.ts   ← End-to-end integration auth & user
+│   │       ├── customer.test.ts    ← End-to-end integration customer CRM
+│   │       ├── store-batch.test.ts ← End-to-end integration store & batch
+│   │       └── health.test.ts      ← Health check probe test
 │   ├── config.yaml
 │   ├── .env / .env.example
 │   ├── prisma7.config.ts
 │   ├── package.json
 │   └── tsconfig.json
-├── TODO.md                        ← Roadmap & checklist PRD v1.1
+├── TODO.md                        ← Roadmap & checklist PRD v2
 └── DOCUMENTATION.md               ← File ini
 ```
 
@@ -122,7 +134,7 @@ config.security.apiKey       // x-api-key secret
    - `email`: String (unik, lowercase)
    - `name`: String
    - `password`: String (bcrypt hash)
-   - `role`: Enum `Role` (`OWNER`, `ADMIN`, `WAREHOUSE`, `SHOPPER`)
+   - `role`: Enum `Role` (`OWNER`, `ADMIN`)
    - `isActive`: Boolean (`true`)
    - `mustChangePassword`: Boolean (`false`)
    - `lastLoginAt`: DateTime?
@@ -153,20 +165,60 @@ config.security.apiKey       // x-api-key secret
    - `postalCode`: String?
    - `recipientName`: String?
    - `tag`: Enum `CustomerTag` (`REGULAR`, `VIP`, `WARNING`)
+   - `mustPayFull`: Boolean (`false`) — customer ini wajib bayar 100% sebelum masuk daftar beli
    - `waOptIn`: Boolean (`true`)
    - `waOptInAt`: DateTime?
    - `notes`: String?
    - `deletedAt`: DateTime? (soft delete)
+5. **`Store`** (Tahap 3):
+   - `id`: UUID (PK)
+   - `code`: String (unik, uppercase, e.g. `IHERB`)
+   - `name`: String
+   - `baseUrl`: String?
+   - `currencyCode`: String (e.g. `USD`, `MYR`)
+   - `isActive`: Boolean (`true`)
+6. **`Batch`** (Tahap 3):
+   - `id`: UUID (PK)
+   - `storeId`: String (FK ke `Store`)
+   - `code`: String (unik)
+   - `name`: String
+   - `currencyCode`: String
+   - `visaRate`: Decimal(18,4) — kurs acuan Visa
+   - `visaRateDate`: DateTime?
+   - `rateIdr`: Decimal(18,4) — kurs ke customer (default = visaRate)
+   - `feeType`: Enum `FeeType` (`FIXED`, `PERCENT`)
+   - `feeValue`: Decimal(18,4)
+   - `roundingIdr`: Int (default 100)
+   - `minPaidPercent`: Int (default 50)
+   - `allocateBy`: Enum `AllocateBy` (`WEIGHT`, `VALUE`, `EQUAL`)
+   - `cutoffAt`: DateTime?
+   - `storeEndsAt`: DateTime?
+   - `status`: Enum `BatchStatus` (`OPEN`, `CLOSED`, `ORDERED`, `ARRIVED`, `DONE`, `CANCELLED`)
+   - `storeOrderNo`: String?
+   - `actualCostForeign`: Decimal(18,4)?
+   - `actualRateIdr`: Decimal(18,4)?
+   - `invoiceSeq`: Int (default 0)
+7. **`BatchCost`** (Tahap 3):
+   - `id`: UUID (PK)
+   - `batchId`: String (FK ke `Batch`)
+   - `type`: Enum `BatchCostType` (`INTL_SHIPPING`, `FORWARDER`, `CUSTOMS`, `OTHER`)
+   - `amountIdr`: Int
+   - `note`: String?
 
 ---
 
 ## 4. Konstanta & Tipe Global
 
 ### File: `src/constants/index.ts`
-- **`USER_ROLES`**: `OWNER`, `ADMIN`, `WAREHOUSE`, `SHOPPER` (legacy alias).
-- **`CUSTOMER_TAGS`**: `REGULAR`, `VIP`, `WARNING` (neutral UI labels).
+- **`USER_ROLES`**: `OWNER`, `ADMIN` (PRD v2: hanya 2 role).
+- **`CUSTOMER_TAGS`**: `REGULAR`, `VIP`, `WARNING`.
+- **`FEE_TYPES`**: `FIXED`, `PERCENT`.
+- **`ALLOCATE_BY`**: `WEIGHT`, `VALUE`, `EQUAL`.
+- **`BATCH_STATUSES`**: `OPEN`, `CLOSED`, `ORDERED`, `ARRIVED`, `DONE`, `CANCELLED`.
+- **`BATCH_STATUS_TRANSITIONS`**: peta transisi maju yang diizinkan.
+- **`BATCH_COST_TYPES`**: `INTL_SHIPPING`, `FORWARDER`, `CUSTOMS`, `OTHER`.
 - **`ERROR_CODES`**:
-  `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `DUPLICATE_PHONE`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `USER_INACTIVE`, `PASSWORD_CHANGE_REQUIRED`, `LAST_OWNER_PROTECTED`, `RATE_LIMITED`, `INTERNAL_ERROR`.
+  `VALIDATION_ERROR`, `UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `DUPLICATE_PHONE`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `USER_INACTIVE`, `PASSWORD_CHANGE_REQUIRED`, `LAST_OWNER_PROTECTED`, `RATE_LIMITED`, `BATCH_CLOSED`, `INVALID_STATE_TRANSITION`, `PAYMENT_ALREADY_VOID`, `RECAP_LOCKED`, `ALLOCATION_MISMATCH`, `INTERNAL_ERROR`.
 
 ---
 
@@ -174,14 +226,14 @@ config.security.apiKey       // x-api-key secret
 
 | File | Utilitas Utama | Fungsi & Kepatuhan PRD |
 |---|---|---|
-| `src/utils/phone.ts` | `normalizePhoneWa(raw)` | Normalisasi WA ke format internasional `628...`, tolak non-seluler atau panjang abnormal (`CUS-1`, `AC7`, `AC18`). |
-| `src/utils/password.ts` | `hashPassword`, `comparePassword`, `comparePasswordDummy`, `validatePasswordPolicy` | Hash bcrypt (cost 12), verifikasi anti-timing attack bila user tidak ada, dan validasi minimal 8 karakter dengan huruf & angka (`AUTH-5`). |
-| `src/utils/rate-limiter.ts` | `InMemoryRateLimiter`, `loginRateLimiter` | Sliding window in-memory limiter: maksimal 5 gagal / 15 menit per kombinasi IP + Email (`AUTH-4`). |
-| `src/utils/sanitizer.ts` | `sanitizeForRole(role, data)` | Menghapus rekursif field modal/profit untuk non-Owner, dan menyembunyikan data pribadi pelanggan & harga IDR untuk Warehouse (`D14`, `AC1`, `AC2`). |
-| `src/utils/pagination.ts` | `parsePaginationParams`, `buildPaginationMeta` | Parsing standar `page` & `limit` (default 20, max 100), kalkulasi `skip` (`D17`). |
-| `src/utils/audit.ts` | `writeAuditLog(input)` | Mencatat jejak audit ke tabel `audit_logs` (`D13`). |
+| `src/utils/phone.ts` | `normalizePhoneWa(raw)` | Normalisasi WA ke format internasional `628...`, tolak non-seluler atau panjang abnormal. |
+| `src/utils/password.ts` | `hashPassword`, `comparePassword`, `comparePasswordDummy`, `validatePasswordPolicy` | Hash bcrypt (cost 12), verifikasi anti-timing attack, validasi minimal 8 karakter dengan huruf & angka. |
+| `src/utils/rate-limiter.ts` | `InMemoryRateLimiter`, `loginRateLimiter` | Sliding window in-memory limiter: 5 gagal / 15 menit per IP + Email. |
+| `src/utils/sanitizer.ts` | `sanitizeForRole(role, data)` | Menghapus rekursif field `actualCostForeign`, `actualRateIdr`, `costs`, `profit` untuk non-Owner (PRD v2 §8). |
+| `src/utils/pagination.ts` | `parsePaginationParams`, `buildPaginationMeta` | Parsing standar `page` & `limit` (default 20, max 100). |
+| `src/utils/audit.ts` | `writeAuditLog(input)` | Mencatat jejak audit ke tabel `audit_logs`. |
 | `src/utils/error.ts` | `AppError` | Kelas error terstandarisasi dengan `statusCode`, `code`, dan `details`. |
-| `src/utils/response.ts` | `JsonResponse` | Handler respons JSON seragam (`success`, `created`, `badRequest`, `unauthorized`, `forbidden`, `notFound`, `conflict`, `tooManyRequests`, `serviceUnavailable`, `internalServerError`). |
+| `src/utils/response.ts` | `JsonResponse` | Handler respons JSON seragam. |
 
 ---
 
@@ -191,10 +243,10 @@ config.security.apiKey       // x-api-key secret
    - Memvalidasi header `x-api-key` menggunakan perbandingan konstan `crypto.timingSafeEqual`.
 2. **`authenticate`**:
    - Memvalidasi JWT Bearer token.
-   - Mengambil status user terbaru dari DB. Jika akun dinonaktifkan (`isActive === false`), otomatis ditolak `403 USER_INACTIVE` (`AC11`).
+   - Mengambil status user terbaru dari DB. Jika akun dinonaktifkan (`isActive === false`), otomatis ditolak `403 USER_INACTIVE`.
    - Jika `mustChangePassword === true`, memblokir akses ke rute operasional selain `/auth/me`, `/auth/me/password`, dan `/auth/logout` dengan `403 PASSWORD_CHANGE_REQUIRED`.
 3. **`authorize(...roles)`**:
-   - Memeriksa hak akses peran (RBAC). Menolak akses peran yang tidak berhak dengan `403 FORBIDDEN` (`AC1`, `AC2`).
+   - Memeriksa hak akses peran (RBAC). PRD v2 hanya `OWNER` dan `ADMIN`.
 
 ---
 
@@ -202,29 +254,38 @@ config.security.apiKey       // x-api-key secret
 
 - **Auth & User**:
   - `loginSchema`: validasi email & password tidak kosong.
-  - `registerSchema`: validasi password minimal 8 huruf + angka.
+  - `registerSchema`: validasi password minimal 8 huruf + angka, role OWNER/ADMIN.
   - `changePasswordSchema`: oldPassword + newPassword (sesuai policy).
-  - `createUserSchema`: nama, email, role, password awal opsional.
+  - `createUserSchema`: nama, email, role (OWNER/ADMIN), password awal opsional.
   - `updateUserSchema`: nama, email, role.
   - `updateUserStatusSchema`: `isActive` boolean.
 - **Customer CRM**:
   - `createCustomerSchema`: validasi nama (min 2), nomor WhatsApp ditransformasi otomatis via `normalizePhoneWa`, tag enum, dll.
-  - `quickCreateCustomerSchema`: input cepat nama + WhatsApp saja (`CUS-5`).
+  - `quickCreateCustomerSchema`: input cepat nama + WhatsApp saja.
   - `updateCustomerSchema`: opsi pembaruan data parsial.
+- **Store** (Tahap 3):
+  - `createStoreSchema`: code (unik, uppercase), name, baseUrl?, currencyCode, isActive.
+  - `updateStoreSchema`: name?, baseUrl?, currencyCode?, isActive?.
+- **Batch** (Tahap 3):
+  - `createBatchSchema`: storeId, code, name, currencyCode, visaRate, rateIdr?, feeType, feeValue, cutoffAt?, storeEndsAt?; refine `cutoffAt < storeEndsAt`.
+  - `updateBatchSchema`: partial update fields; refine `cutoffAt < storeEndsAt`.
+  - `updateBatchStatusSchema`: status enum + reason opsional.
+  - `updateBatchRateSchema`: rateIdr > 0.
 
 ---
 
 ## 8. Repository Layer
 
 1. **`userRepository`**:
-   - `findByEmail`, `findById`, `findMany` (filter & paginasi), `create`, `update`, `updateLastLogin`, `updatePassword`, `updateStatus`, `countActiveOwners`.
+   - `findByEmail`, `findById`, `findMany`, `create`, `update`, `updateLastLogin`, `updatePassword`, `updateStatus`, `countActiveOwners`.
 2. **`refreshTokenRepository`**:
-   - `create`: simpan token ter-hash SHA-256 dengan expiration.
-   - `findByToken`: pencarian berbasis hash token.
-   - `revokeToken`: mencatat `revokedAt`.
-   - `revokeAllUserTokens`: mencabut semua sesi user aktif (dipakai saat logout, ganti password, atau deteksi token reuse).
+   - `create`, `findByToken`, `revokeToken`, `revokeAllUserTokens`.
 3. **`customerRepository`**:
-   - `create`, `findById`, `findByPhoneWa`, `findMany` (soft delete filter otomatis), `update`, `softDelete`.
+   - `create`, `findById`, `findByPhoneWa`, `findMany`, `update`, `softDelete`.
+4. **`storeRepository`** (Tahap 3):
+   - `findById`, `findByCode`, `findMany`, `create`, `update`.
+5. **`batchRepository`** (Tahap 3):
+   - `findById`, `findByCode`, `findMany`, `create`, `update`, `updateStatus`, `updateRate`.
 
 ---
 
@@ -232,33 +293,35 @@ config.security.apiKey       // x-api-key secret
 
 1. **`authService`**:
    - `login`: anti user-enumeration dummy hash, update `lastLoginAt`, multi-device token storage, audit log.
-   - `refreshToken`: rotasi token (revoke token lama, terbitkan pasangan token baru). Bila token lama terdeteksi dipakai ulang, membatalkan seluruh token aktif pengguna tersebut (*Token Reuse Detection / Family Invalidation*).
-   - `changePassword`: verifikasi password lama, enforce password policy, update DB, revoke seluruh sesi refresh token lama.
+   - `refreshToken`: rotasi token, Token Reuse Detection / Family Invalidation.
+   - `changePassword`: verifikasi password lama, enforce policy, revoke semua sesi.
    - `logout`: revoke refresh token spesifik atau semua token user.
 2. **`userService`**:
-   - `listUsers`: paginasi dan filter user.
-   - `createUser`: generate password awal acak bila tidak diisi, set `mustChangePassword = true` (`USR-1`).
-   - `updateUser`: update profil dan role dengan proteksi `LAST_OWNER_PROTECTED` (Owner terakhir tidak boleh diturunkan role-nya).
-   - `toggleStatus`: aktivasi/nonaktivasi user dengan proteksi `LAST_OWNER_PROTECTED` (Owner terakhir tidak boleh dinonaktifkan).
-   - `resetPassword`: set temporary password baru, set `mustChangePassword = true`, revoke seluruh sesi aktif.
+   - `listUsers`, `createUser`, `updateUser`, `toggleStatus`, `resetPassword`. Proteksi `LAST_OWNER_PROTECTED`.
 3. **`customerService`**:
-   - `listCustomers`: daftar pelanggan dengan filter & pencarian trigram/partial.
-   - `createCustomer`: normalisasi nomor WhatsApp, deteksi duplikasi unik nomor WA (`409 DUPLICATE_PHONE`).
-   - `quickCreateCustomer`: tambah cepat customer nama + WA (`CUS-5`).
-   - `updateCustomer`: pembaruan data dan verifikasi duplikat nomor WA bila nomor diubah.
-   - `deleteCustomer`: soft-delete customer (`deletedAt = now()`) (`CUS-8`).
-   - `getCustomerOrders`: riwayat transaksi dan total sisa tagihan (`CUS-4`).
+   - `listCustomers`, `createCustomer`, `quickCreateCustomer`, `updateCustomer`, `deleteCustomer`, `getCustomerOrders`.
+4. **`storeService`** (Tahap 3):
+   - `listStores`: daftar store dengan filter.
+   - `getStoreById`: detail store.
+   - `createStore`: cek kode unik, audit.
+   - `updateStore`: update + audit.
+5. **`batchService`** (Tahap 3):
+   - `listBatches`: daftar batch dengan filter storeId/status.
+   - `getBatchById`: detail batch include store + costs.
+   - `createBatch`: validasi store aktif, kode unik, `rateIdr` default = `visaRate`, audit.
+   - `updateBatch`: partial update + audit.
+   - `updateBatchStatus`: peta transisi maju (OPEN→CLOSED→ORDERED→ARRIVED→DONE|CANCELLED); mundur hanya Owner + alasan wajib.
+   - `updateBatchRate`: ubah kurs + audit (tidak memengaruhi item lama yang sudah snapshot).
 
 ---
 
 ## 10. Controller Layer
 
-1. **`authController`**:
-   - Menangani `/auth/login` (termasuk pengecekan rate limiter 5 percobaan gagal per 15 menit), `/auth/register`, `/auth/me`, `/auth/me/password`, `/auth/refresh`, `/auth/logout`.
-2. **`userController`**:
-   - Menangani list, create, detail, update, toggle status, reset password.
-3. **`customerController`**:
-   - Menangani list, create, quickCreate, detail, update, soft-delete, customer orders. Melakukan sanitasi field modal/pribadi berdasarkan role pemanggil (`sanitizeForRole`).
+1. **`authController`**: login, register, me, me/password, refresh, logout.
+2. **`userController`**: list, create, detail, update, toggle status, reset password.
+3. **`customerController`**: list, create, quickCreate, detail, update, soft-delete, customer orders. `sanitizeForRole`.
+4. **`storeController`** (Tahap 3): list, getById, create, update.
+5. **`batchController`** (Tahap 3): list, getById, create, update, updateStatus, updateRate. `sanitizeForRole`.
 
 ---
 
@@ -270,24 +333,34 @@ Semua rute diawali prefix `/api/v1` dan diproteksi header `x-api-key`.
 |---|---|---|---|
 | `GET` | `/health` | Publik | Health probe & DB connectivity check (`SELECT 1`) |
 | `POST` | `/auth/login` | Publik | Login pengguna (rate limited: 5 gagal/15 menit) |
-| `POST` | `/auth/register` | Publik / Owner | Registrasi akun awal |
+| `POST` | `/auth/register` | Ditutup (`403`) | Registrasi publik ditutup (buat user lewat `POST /users`) |
 | `POST` | `/auth/refresh` | Publik | Rotasi token (dukung multi-device & reuse detection) |
 | `GET` | `/auth/me` | Terautentikasi | Profil pengguna saat ini |
-| `PATCH` | `/auth/me/password` | Terautentikasi | Ganti password mandiri (set mustChangePassword=false) |
+| `PATCH` | `/auth/me/password` | Terautentikasi | Ganti password mandiri |
 | `POST` | `/auth/logout` | Terautentikasi | Invalidate sesi refresh token |
 | `GET` | `/users` | `OWNER` | Daftar pengguna dengan filter & paginasi |
-| `POST` | `/users` | `OWNER` | Pembuatan user oleh Owner (`mustChangePassword=true`) |
+| `POST` | `/users` | `OWNER` | Pembuatan user oleh Owner |
 | `GET` | `/users/:id` | `OWNER` | Detail data user |
-| `PATCH` | `/users/:id` | `OWNER` | Update nama/role user (`LAST_OWNER_PROTECTED`) |
-| `PATCH` | `/users/:id/status` | `OWNER` | Aktif/nonaktifkan user (`LAST_OWNER_PROTECTED`) |
-| `POST` | `/users/:id/reset-password` | `OWNER` | Reset password user oleh Owner |
-| `GET` | `/customers` | `OWNER`, `ADMIN` | Daftar customer (Warehouse ditolak `403`) |
+| `PATCH` | `/users/:id` | `OWNER` | Update nama/role user |
+| `PATCH` | `/users/:id/status` | `OWNER` | Aktif/nonaktifkan user |
+| `POST` | `/users/:id/reset-password` | `OWNER` | Reset password user |
+| `GET` | `/customers` | `OWNER`, `ADMIN` | Daftar customer |
 | `POST` | `/customers` | `OWNER`, `ADMIN` | Tambah data lengkap customer |
-| `POST` | `/customers/quick` | `OWNER`, `ADMIN` | Tambah cepat customer (nama + WA saja) |
+| `POST` | `/customers/quick` | `OWNER`, `ADMIN` | Tambah cepat customer (nama + WA) |
 | `GET` | `/customers/:id` | `OWNER`, `ADMIN` | Detail data customer |
 | `PATCH` | `/customers/:id` | `OWNER`, `ADMIN` | Pembaruan data customer |
 | `DELETE` | `/customers/:id` | `OWNER`, `ADMIN` | Soft-delete customer |
-| `GET` | `/customers/:id/orders` | `OWNER`, `ADMIN` | Riwayat pesanan & sisa tagihan customer |
+| `GET` | `/customers/:id/orders` | `OWNER`, `ADMIN` | Riwayat pesanan & sisa tagihan |
+| `GET` | `/stores` | Terautentikasi | Daftar store |
+| `GET` | `/stores/:id` | Terautentikasi | Detail store |
+| `POST` | `/stores` | `OWNER` | Buat store baru |
+| `PATCH` | `/stores/:id` | `OWNER` | Update store |
+| `GET` | `/batches` | Terautentikasi | Daftar batch (filter: storeId, status) |
+| `GET` | `/batches/:id` | Terautentikasi | Detail batch + store + costs |
+| `POST` | `/batches` | `OWNER` | Buat batch baru |
+| `PATCH` | `/batches/:id` | `OWNER` | Update data batch |
+| `PATCH` | `/batches/:id/status` | `OWNER` | Ubah status batch (peta transisi) |
+| `PUT` | `/batches/:id/rate` | `OWNER` | Ubah kurs batch (item lama tidak terpengaruh) |
 
 ---
 
@@ -315,9 +388,9 @@ Semua rute diawali prefix `/api/v1` dan diproteksi header `x-api-key`.
 {
   "success": false,
   "error": {
-    "code": "DUPLICATE_PHONE",
-    "message": "Nomor WhatsApp sudah terdaftar",
-    "details": { "field": "phoneWa", "issue": "duplicate" }
+    "code": "BATCH_CLOSED",
+    "message": "Batch sudah ditutup",
+    "details": { ... }
   }
 }
 ```
@@ -327,18 +400,17 @@ Semua rute diawali prefix `/api/v1` dan diproteksi header `x-api-key`.
 ## 13. Alur Autentikasi & Keamanan
 
 ### Proteksi Keamanan yang Ditegakkan:
-1. **Timing Attack & User Enumeration**: Bila email login tidak ditemukan, sistem tetap menjalankan komparasi bcrypt dummy untuk mencegah kebocoran waktu respon.
-2. **Brute-Force Rate Limiting**: Batas maksimal 5 percobaan gagal per 15 menit per kombinasi IP + Email. Percobaan berikutnya langsung dibalas `429 RATE_LIMITED`.
-3. **Multi-device Session & Refresh Token Rotation**: Setiap pemakaian refresh token akan membatalkan token tersebut dan menerbitkan token baru dengan `jti` unik. Jika token yang sudah dibatalkan dicoba kembali, sistem mendeteksi sebagai pencurian token (*token reuse*) dan otomatis mencabut seluruh sesi pengguna tersebut.
-4. **Proteksi Akun Nonaktif (`AC11`)**: Setiap request ke protected route memeriksa status `isActive` ke database. Akun nonaktif langsung diblokir `403 USER_INACTIVE`.
-5. **Kebijakan Ganti Password Pertama Kali (`AUTH-3`, `USR-1`)**: User yang dibuat oleh Owner memiliki flag `mustChangePassword: true`. User ini tidak diizinkan mengakses resource lain sebelum mengubah passwordnya melalui `PATCH /auth/me/password`.
-6. **Proteksi Owner Terakhir (`LAST_OWNER_PROTECTED`, `USR-4`)**: Owner terakhir yang aktif dilarang dinonaktifkan atau diturunkan role-nya guna mencegah sistem terkunci tanpa pengelola.
+1. **Timing Attack & User Enumeration**: Hash dummy pada email tak ditemukan.
+2. **Brute-Force Rate Limiting**: 5 gagal per 15 menit per IP + Email → `429`.
+3. **Multi-device Session & Refresh Token Rotation**: Token reuse = revoke semua sesi.
+4. **Proteksi Akun Nonaktif**: Cek `isActive` tiap request → `403 USER_INACTIVE`.
+5. **Kebijakan Ganti Password Pertama Kali**: `mustChangePassword: true` → hanya boleh akses `/auth/me`, `/auth/me/password`, `/auth/logout`.
+6. **Proteksi Owner Terakhir**: Owner terakhir tidak boleh dinonaktifkan atau diturunkan role.
+7. **Sanitasi Respons per Role**: Non-Owner tidak menerima field `actualCostForeign`, `actualRateIdr`, `costs`, `profit` (PRD v2 §8).
 
 ---
 
 ## 14. Pengujian Otomatis (Automated Testing)
-
-Seluruh logika bisnis, utilitas, proteksi RBAC, dan skenario edge cases diuji melalui test runner terintegrasi Node.js 22 + TypeScript tanpa dependensi eksternal.
 
 ### Menjalankan Seluruh Test Suite:
 ```bash
@@ -346,32 +418,24 @@ cd server
 npm test
 ```
 
-### Ringkasan Cakupan Test Suite (45 Tests):
-- **Unit Tests (`test/unit/utils.test.ts`) — 19 Tests**:
-  - Normalisasi nomor WhatsApp (`08...`, `+628...`, `8...`, karakter khusus, tolak non-seluler, tolak panjang tidak wajar).
-  - Validasi kebijakan password (minimal 8 karakter kombinasi huruf dan angka).
-  - Sliding-window rate limiter (blokir di percobaan ke-5, reset pada sukses).
-  - Sanitasi data per role (`OWNER` vs `ADMIN` vs `WAREHOUSE`).
+### Ringkasan Cakupan Test Suite:
+- **Unit Tests (`test/unit/utils.test.ts`)**:
+  - Normalisasi nomor WhatsApp.
+  - Validasi kebijakan password.
+  - Sliding-window rate limiter.
+  - Sanitasi data per role (`OWNER` vs `ADMIN`).
   - Helper paginasi & kalkulasi metadata.
-- **Integration Tests Tahap 1 (`test/integration/auth-user.test.ts`) — 13 Tests**:
-  - Proteksi trafik `x-api-key` (missing / invalid key).
-  - Alur login kredensial salah & trigger rate limiter 429.
-  - Alur login sukses & pembatasan akses data password.
-  - Autentikasi JWT Bearer token pada profil `GET /auth/me`.
-  - Rotasi refresh token dan pendeteksian reuse token lama.
-  - Perubahan password mandiri `PATCH /auth/me/password`.
-  - Penolakan akses role Admin & Warehouse ke rute `/users` (403 Forbidden).
-  - Pembuatan user baru oleh Owner dengan `mustChangePassword = true`.
-  - Penegakan proteksi `LAST_OWNER_PROTECTED` saat deaktivasi Owner terakhir.
-- **Integration Tests Tahap 2 (`test/integration/customer.test.ts`) — 12 Tests**:
-  - RBAC customer: Warehouse ditolak 403, Admin & Owner diizinkan.
-  - Pembuatan customer lengkap dengan normalisasi otomatis nomor WA.
-  - Tambah cepat customer (hanya nama + WA).
-  - Penolakan duplikasi nomor WhatsApp (409 DUPLICATE_PHONE).
-  - Pencarian customer parsial berdasarkan nama dan nomor WA.
-  - Filter customer berdasarkan label tag (`REGULAR`, `VIP`, `WARNING`).
-  - Pembaruan data customer.
-  - Pengambilan riwayat transaksi & sisa tagihan.
-  - Soft-delete customer dan verifikasi data tidak lagi muncul di pencarian aktif.
-- **Health Check Probe (`test/integration/health.test.ts`) — 1 Test**:
-  - Pengecekan respons probe kesiapan server dan database ping.
+- **Integration Tests Tahap 1 (`test/integration/auth-user.test.ts`)**:
+  - Proteksi trafik `x-api-key`.
+  - Penutupan `POST /auth/register` (403).
+  - Login, rate limiter, JWT, refresh token rotation, reuse detection.
+  - Perubahan password, RBAC Owner vs Admin.
+  - Proteksi `LAST_OWNER_PROTECTED`.
+- **Integration Tests Tahap 2 (`test/integration/customer.test.ts`)**:
+  - RBAC customer, normalisasi WA, duplikasi, pencarian, soft-delete, `mustPayFull`.
+- **Health Check Probe (`test/integration/health.test.ts`)**.
+- **Integration Tests Tahap 3 (`test/integration/store-batch.test.ts`)**:
+  - RBAC store & batch (Owner tulis, semua user login baca).
+  - Validasi `cutoffAt < storeEndsAt`, default `rateIdr = visaRate`.
+  - Transisi status batch (`OPEN -> CLOSED`, lompatan tidak valid `409 INVALID_STATE_TRANSITION`, mundur butuh Owner + alasan).
+  - Ubah kurs `PUT /batches/:id/rate` dan sanitasi field modal untuk Admin.

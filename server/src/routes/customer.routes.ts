@@ -12,8 +12,7 @@ import { USER_ROLES } from "../constants/index.js";
 
 const customerRoutes = new Hono();
 
-// Customer module is strictly restricted to OWNER and ADMIN (PRD RBAC, AC1)
-// Warehouse/Shopper access results in 403 Forbidden
+// Customer module is strictly restricted to OWNER and ADMIN (PRD v2 RBAC)
 customerRoutes.use(
   "*",
   authenticate,

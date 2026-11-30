@@ -1,13 +1,12 @@
 /**
  * Global application constants and variables.
  * Centralized place for shared values across routes, controllers, services, repositories, and utils.
+ * Sinkron dengan PRD v2 (multi-website, Store & Batch).
  */
 
 export const USER_ROLES = {
   OWNER: "OWNER",
   ADMIN: "ADMIN",
-  WAREHOUSE: "WAREHOUSE",
-  SHOPPER: "SHOPPER", // Legacy/backward compatibility alias for WAREHOUSE
 } as const;
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
@@ -19,6 +18,51 @@ export const CUSTOMER_TAGS = {
 } as const;
 
 export type CustomerTag = (typeof CUSTOMER_TAGS)[keyof typeof CUSTOMER_TAGS];
+
+export const FEE_TYPES = {
+  FIXED: "FIXED",
+  PERCENT: "PERCENT",
+} as const;
+
+export type FeeType = (typeof FEE_TYPES)[keyof typeof FEE_TYPES];
+
+export const ALLOCATE_BY = {
+  WEIGHT: "WEIGHT",
+  VALUE: "VALUE",
+  EQUAL: "EQUAL",
+} as const;
+
+export type AllocateByType = (typeof ALLOCATE_BY)[keyof typeof ALLOCATE_BY];
+
+export const BATCH_STATUSES = {
+  OPEN: "OPEN",
+  CLOSED: "CLOSED",
+  ORDERED: "ORDERED",
+  ARRIVED: "ARRIVED",
+  DONE: "DONE",
+  CANCELLED: "CANCELLED",
+} as const;
+
+export type BatchStatus = (typeof BATCH_STATUSES)[keyof typeof BATCH_STATUSES];
+
+/** Peta transisi status batch yang diizinkan (maju). Mundur hanya Owner + alasan. */
+export const BATCH_STATUS_TRANSITIONS: Record<string, string[]> = {
+  OPEN: ["CLOSED", "CANCELLED"],
+  CLOSED: ["ORDERED", "CANCELLED"],
+  ORDERED: ["ARRIVED", "CANCELLED"],
+  ARRIVED: ["DONE", "CANCELLED"],
+  DONE: [],
+  CANCELLED: [],
+};
+
+export const BATCH_COST_TYPES = {
+  INTL_SHIPPING: "INTL_SHIPPING",
+  FORWARDER: "FORWARDER",
+  CUSTOMS: "CUSTOMS",
+  OTHER: "OTHER",
+} as const;
+
+export type BatchCostType = (typeof BATCH_COST_TYPES)[keyof typeof BATCH_COST_TYPES];
 
 export const HTTP_STATUS = {
   OK: 200,
@@ -49,12 +93,7 @@ export const ERROR_CODES = {
   PASSWORD_CHANGE_REQUIRED: "PASSWORD_CHANGE_REQUIRED",
   LAST_OWNER_PROTECTED: "LAST_OWNER_PROTECTED",
   RATE_LIMITED: "RATE_LIMITED",
-  CAMPAIGN_CLOSED: "CAMPAIGN_CLOSED",
-  DEAL_WEIGHT_REQUIRED: "DEAL_WEIGHT_REQUIRED",
-  DEAL_CLOSED: "DEAL_CLOSED",
-  PRICE_CHANGED_PENDING: "PRICE_CHANGED_PENDING",
-  DP_REQUIRED: "DP_REQUIRED",
-  PURCHASE_LIST_FROZEN: "PURCHASE_LIST_FROZEN",
+  BATCH_CLOSED: "BATCH_CLOSED",
   INVALID_STATE_TRANSITION: "INVALID_STATE_TRANSITION",
   PAYMENT_ALREADY_VOID: "PAYMENT_ALREADY_VOID",
   RECAP_LOCKED: "RECAP_LOCKED",

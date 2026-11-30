@@ -60,22 +60,13 @@ export async function authenticate(c: Context, next: Next): Promise<Response | v
 
 /**
  * Authorization middleware for Role-Based Access Control (RBAC).
- * Supports legacy SHOPPER alias for WAREHOUSE role.
+ * PRD v2: hanya OWNER dan ADMIN.
  */
 export function authorize(...roles: UserRole[]) {
   return async (c: Context, next: Next): Promise<Response | void> => {
-    let userRole = c.get("role") as UserRole | undefined;
+    const userRole = c.get("role") as UserRole | undefined;
 
-    // Map legacy SHOPPER to WAREHOUSE
-    if (userRole === USER_ROLES.SHOPPER) {
-      userRole = USER_ROLES.WAREHOUSE;
-    }
-
-    const normalizedAllowedRoles = roles.map((r) =>
-      r === USER_ROLES.SHOPPER ? USER_ROLES.WAREHOUSE : r
-    );
-
-    if (!userRole || !normalizedAllowedRoles.includes(userRole)) {
+    if (!userRole || !roles.includes(userRole)) {
       return JsonResponse.forbidden(
         c,
         "Anda tidak memiliki izin untuk mengakses resource ini",

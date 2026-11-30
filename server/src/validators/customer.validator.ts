@@ -25,6 +25,7 @@ export const createCustomerSchema = z.object({
   postalCode: z.string().optional(),
   recipientName: z.string().optional(),
   tag: z.enum([CUSTOMER_TAGS.REGULAR, CUSTOMER_TAGS.VIP, CUSTOMER_TAGS.WARNING]).default(CUSTOMER_TAGS.REGULAR),
+  mustPayFull: z.boolean().default(false),
   waOptIn: z.boolean().default(true),
   notes: z.string().optional(),
 });
@@ -78,6 +79,7 @@ export const updateCustomerSchema = z.object({
   postalCode: z.string().optional(),
   recipientName: z.string().optional(),
   tag: z.enum([CUSTOMER_TAGS.REGULAR, CUSTOMER_TAGS.VIP, CUSTOMER_TAGS.WARNING]).optional(),
+  mustPayFull: z.boolean().optional(),
   waOptIn: z.boolean().optional(),
   notes: z.string().optional(),
 });

@@ -15,7 +15,7 @@ export const registerSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter"),
   email: z.email("Format email tidak valid"),
   password: z.string().regex(passwordRegex, passwordErrorMessage),
-  role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN, USER_ROLES.WAREHOUSE, USER_ROLES.SHOPPER]).optional(),
+  role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN]).optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -36,7 +36,7 @@ export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export const createUserSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter"),
   email: z.email("Format email tidak valid"),
-  role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN, USER_ROLES.WAREHOUSE, USER_ROLES.SHOPPER]).default(USER_ROLES.ADMIN),
+  role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN]).default(USER_ROLES.ADMIN),
   password: z.string().regex(passwordRegex, passwordErrorMessage).optional(),
 });
 
@@ -45,7 +45,7 @@ export type CreateUserInput = z.infer<typeof createUserSchema>;
 export const updateUserSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter").optional(),
   email: z.email("Format email tidak valid").optional(),
-  role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN, USER_ROLES.WAREHOUSE, USER_ROLES.SHOPPER]).optional(),
+  role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN]).optional(),
 });
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;

@@ -34,6 +34,26 @@ describe("Integration Tests: Tahap 1 (Auth & User Management)", () => {
     });
   });
 
+  describe("Public Registration Closed", () => {
+    it("should reject POST /auth/register with 403 FORBIDDEN", async () => {
+      const res = await app.request(`${BASE_URL}/auth/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": API_KEY,
+        },
+        body: JSON.stringify({
+          name: "Hacker",
+          email: "hacker@example.com",
+          password: "Password123!",
+        }),
+      });
+      assert.strictEqual(res.status, 403);
+      const body = await res.json();
+      assert.strictEqual(body.error.code, ERROR_CODES.FORBIDDEN);
+    });
+  });
+
   describe("Authentication Flow (Login, Rate Limit, Profile)", () => {
     it("should fail login with incorrect password (401 INVALID_CREDENTIALS)", async () => {
       const res = await app.request(`${BASE_URL}/auth/login`, {
@@ -220,7 +240,6 @@ describe("Integration Tests: Tahap 1 (Auth & User Management)", () => {
   describe("RBAC & User Management (Owner Only, /users)", () => {
     let ownerToken: string;
     let adminToken: string;
-    let warehouseToken: string;
 
     before(async () => {
       const ownerRes = await app.request(`${BASE_URL}/auth/login`, {
@@ -236,27 +255,12 @@ describe("Integration Tests: Tahap 1 (Auth & User Management)", () => {
         body: JSON.stringify({ email: "admin@jastipops.com", password: "NewSecretPassword2026!" }),
       });
       adminToken = (await adminRes.json()).data.tokens.accessToken;
-
-      const warehouseRes = await app.request(`${BASE_URL}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-api-key": API_KEY },
-        body: JSON.stringify({ email: "warehouse@jastipops.com", password: "Password123!" }),
-      });
-      warehouseToken = (await warehouseRes.json()).data.tokens.accessToken;
     });
 
-    it("should reject Admin from accessing /users with 403 FORBIDDEN (AC2)", async () => {
+    it("should reject Admin from accessing /users with 403 FORBIDDEN (Kriteria 1)", async () => {
       const res = await app.request(`${BASE_URL}/users`, {
         method: "GET",
         headers: { "x-api-key": API_KEY, Authorization: `Bearer ${adminToken}` },
-      });
-      assert.strictEqual(res.status, 403);
-    });
-
-    it("should reject Warehouse from accessing /users with 403 FORBIDDEN (AC1)", async () => {
-      const res = await app.request(`${BASE_URL}/users`, {
-        method: "GET",
-        headers: { "x-api-key": API_KEY, Authorization: `Bearer ${warehouseToken}` },
       });
       assert.strictEqual(res.status, 403);
     });
@@ -268,8 +272,8 @@ describe("Integration Tests: Tahap 1 (Auth & User Management)", () => {
       });
       assert.strictEqual(res.status, 200);
       const body = await res.json();
-      assert.ok(body.data.length >= 3);
-      assert.ok(body.meta.total >= 3);
+      assert.ok(body.data.length >= 2);
+      assert.ok(body.meta.total >= 2);
     });
 
     it("should allow Owner to create a new user with mustChangePassword = true (USR-1)", async () => {

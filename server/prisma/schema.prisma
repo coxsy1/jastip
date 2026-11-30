@@ -9,17 +9,43 @@ datasource db {
   provider = "postgresql"
 }
 
+// PRD v2: hanya OWNER dan ADMIN
 enum Role {
   OWNER
   ADMIN
-  WAREHOUSE
-  SHOPPER
 }
 
 enum CustomerTag {
   REGULAR
   VIP
   WARNING
+}
+
+enum FeeType {
+  FIXED
+  PERCENT
+}
+
+enum AllocateBy {
+  WEIGHT
+  VALUE
+  EQUAL
+}
+
+enum BatchStatus {
+  OPEN
+  CLOSED
+  ORDERED
+  ARRIVED
+  DONE
+  CANCELLED
+}
+
+enum BatchCostType {
+  INTL_SHIPPING
+  FORWARDER
+  CUSTOMS
+  OTHER
 }
 
 model User {
@@ -31,7 +57,6 @@ model User {
   isActive           Boolean        @default(true) @map("is_active")
   mustChangePassword Boolean        @default(false) @map("must_change_password")
   lastLoginAt        DateTime?      @map("last_login_at")
-  refreshToken       String?        @map("refresh_token") // Backward compatibility
   createdAt          DateTime       @default(now()) @map("created_at")
   updatedAt          DateTime       @updatedAt @map("updated_at")
 
@@ -85,6 +110,7 @@ model Customer {
   postalCode    String?     @map("postal_code")
   recipientName String?     @map("recipient_name")
   tag           CustomerTag @default(REGULAR)
+  mustPayFull   Boolean     @default(false) @map("must_pay_full")
   waOptIn       Boolean     @default(true) @map("wa_opt_in")
   waOptInAt     DateTime?   @map("wa_opt_in_at")
   notes         String?
@@ -96,4 +122,65 @@ model Customer {
   @@index([phoneWa])
   @@index([deletedAt])
   @@map("customers")
+}
+
+model Store {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  baseUrl      String?  @map("base_url")
+  currencyCode String   @map("currency_code")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  batches      Batch[]
+
+  @@map("stores")
+}
+
+model Batch {
+  id                String      @id @default(uuid())
+  storeId           String      @map("store_id")
+  code              String      @unique
+  name              String
+  currencyCode      String      @map("currency_code")
+  visaRate          Decimal     @map("visa_rate") @db.Decimal(18, 4)
+  visaRateDate      DateTime?   @map("visa_rate_date")
+  rateIdr           Decimal     @map("rate_idr") @db.Decimal(18, 4)
+  feeType           FeeType     @map("fee_type")
+  feeValue          Decimal     @map("fee_value") @db.Decimal(18, 4)
+  roundingIdr       Int         @default(100) @map("rounding_idr")
+  minPaidPercent    Int         @default(50) @map("min_paid_percent")
+  allocateBy        AllocateBy  @default(WEIGHT) @map("allocate_by")
+  cutoffAt          DateTime?   @map("cutoff_at")
+  storeEndsAt       DateTime?   @map("store_ends_at")
+  status            BatchStatus @default(OPEN)
+  storeOrderNo      String?     @map("store_order_no")
+  actualCostForeign Decimal?    @map("actual_cost_foreign") @db.Decimal(18, 4)
+  actualRateIdr     Decimal?    @map("actual_rate_idr") @db.Decimal(18, 4)
+  invoiceSeq        Int         @default(0) @map("invoice_seq")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  store             Store       @relation(fields: [storeId], references: [id])
+  costs             BatchCost[]
+
+  @@index([storeId])
+  @@index([status])
+  @@map("batches")
+}
+
+model BatchCost {
+  id        String        @id @default(uuid())
+  batchId   String        @map("batch_id")
+  type      BatchCostType
+  amountIdr Int           @map("amount_idr")
+  note      String?
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  batch     Batch         @relation(fields: [batchId], references: [id])
+
+  @@index([batchId])
+  @@map("batch_costs")
 }

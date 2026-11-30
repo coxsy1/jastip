@@ -44,6 +44,7 @@ export class CustomerService {
       postalCode: input.postalCode?.trim(),
       recipientName: input.recipientName?.trim(),
       tag: input.tag as any,
+      mustPayFull: input.mustPayFull ?? false,
       waOptIn: input.waOptIn,
       notes: input.notes?.trim(),
     });
@@ -53,7 +54,7 @@ export class CustomerService {
       entity: "customers",
       entityId: customer.id,
       action: "CREATE_CUSTOMER",
-      after: { name: customer.name, phoneWa: customer.phoneWa, tag: customer.tag },
+      after: { name: customer.name, phoneWa: customer.phoneWa, tag: customer.tag, mustPayFull: customer.mustPayFull },
     });
 
     return customer;
@@ -65,6 +66,7 @@ export class CustomerService {
         name: input.name,
         phoneWa: input.phoneWa,
         tag: input.tag,
+        mustPayFull: false,
         notes: input.notes,
         waOptIn: true,
       },
@@ -98,6 +100,7 @@ export class CustomerService {
       postalCode: input.postalCode?.trim(),
       recipientName: input.recipientName?.trim(),
       tag: input.tag as any,
+      mustPayFull: input.mustPayFull,
       waOptIn: input.waOptIn,
       notes: input.notes?.trim(),
     });
@@ -107,8 +110,8 @@ export class CustomerService {
       entity: "customers",
       entityId: id,
       action: "UPDATE_CUSTOMER",
-      before: { name: customer.name, phoneWa: customer.phoneWa, tag: customer.tag },
-      after: { name: updated.name, phoneWa: updated.phoneWa, tag: updated.tag },
+      before: { name: customer.name, phoneWa: customer.phoneWa, tag: customer.tag, mustPayFull: customer.mustPayFull },
+      after: { name: updated.name, phoneWa: updated.phoneWa, tag: updated.tag, mustPayFull: updated.mustPayFull },
     });
 
     return updated;

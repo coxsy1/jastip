@@ -1,32 +1,21 @@
 import { USER_ROLES, type UserRole } from "../constants/index.js";
 
+/**
+ * Field yang disembunyikan dari non-Owner (Admin).
+ * PRD v2 §8: "respons Admin tidak memuat actualCostForeign, actualRateIdr, biaya batch, atau profit"
+ */
 const RESTRICTED_NON_OWNER_KEYS = new Set([
   "actualCostForeign",
-  "actualCostIdr",
-  "costRate",
-  "fxRatePaid",
-  "totalPaidIdr",
-  "totalPaidForeign",
+  "actualRateIdr",
   "profit",
   "profitEst",
-]);
-
-const RESTRICTED_WAREHOUSE_KEYS = new Set([
-  ...RESTRICTED_NON_OWNER_KEYS,
-  "sellPriceIdr",
-  "feeIdr",
-  "jastipFeeIdr",
-  "totalAmount",
-  "paidAmount",
-  "phoneWa",
-  "shipAddress",
-  "address",
+  "costs",        // batch_costs array
+  "batchCosts",   // alias
 ]);
 
 /**
  * Recursively filters sensitive fields based on the authenticated user's role.
- * - Non-OWNER: strips modal, cost, and profit fields.
- * - WAREHOUSE/SHOPPER: additionally strips pricing, fees, and customer personal details.
+ * PRD v2: hanya 2 role (Owner, Admin). Admin = non-Owner: strip modal/profit fields.
  */
 export function sanitizeForRole<T = unknown>(role: UserRole | string | undefined, data: T): T {
   if (!data || typeof data !== "object") {
@@ -38,18 +27,13 @@ export function sanitizeForRole<T = unknown>(role: UserRole | string | undefined
     return data;
   }
 
-  const restrictedKeys =
-    role === USER_ROLES.WAREHOUSE || role === USER_ROLES.SHOPPER
-      ? RESTRICTED_WAREHOUSE_KEYS
-      : RESTRICTED_NON_OWNER_KEYS;
-
   if (Array.isArray(data)) {
     return data.map((item) => sanitizeForRole(role, item)) as unknown as T;
   }
 
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
-    if (restrictedKeys.has(key)) {
+    if (RESTRICTED_NON_OWNER_KEYS.has(key)) {
       continue;
     }
 

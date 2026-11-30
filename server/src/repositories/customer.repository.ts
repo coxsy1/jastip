@@ -12,6 +12,7 @@ export interface CustomerEntity {
   postalCode: string | null;
   recipientName: string | null;
   tag: CustomerTag;
+  mustPayFull: boolean;
   waOptIn: boolean;
   waOptInAt: Date | null;
   notes: string | null;
@@ -30,6 +31,7 @@ export interface CreateCustomerData {
   postalCode?: string | null;
   recipientName?: string | null;
   tag?: CustomerTag;
+  mustPayFull?: boolean;
   waOptIn?: boolean;
   notes?: string | null;
 }
@@ -44,6 +46,7 @@ export interface UpdateCustomerData {
   postalCode?: string | null;
   recipientName?: string | null;
   tag?: CustomerTag;
+  mustPayFull?: boolean;
   waOptIn?: boolean;
   notes?: string | null;
 }
@@ -142,6 +145,7 @@ export class CustomerRepository {
         postalCode: data.postalCode ?? null,
         recipientName: data.recipientName ?? null,
         tag: (data.tag ?? CUSTOMER_TAGS.REGULAR) as any,
+        mustPayFull: data.mustPayFull ?? false,
         waOptIn: data.waOptIn ?? true,
         waOptInAt: data.waOptIn !== false ? new Date() : null,
         notes: data.notes ?? null,
@@ -166,6 +170,7 @@ export class CustomerRepository {
     if (data.postalCode !== undefined) updateData.postalCode = data.postalCode;
     if (data.recipientName !== undefined) updateData.recipientName = data.recipientName;
     if (data.tag !== undefined) updateData.tag = data.tag;
+    if (data.mustPayFull !== undefined) updateData.mustPayFull = data.mustPayFull;
     if (data.notes !== undefined) updateData.notes = data.notes;
     if (data.waOptIn !== undefined) {
       updateData.waOptIn = data.waOptIn;

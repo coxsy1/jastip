@@ -24,7 +24,7 @@ export interface AuthTokens {
 }
 
 export interface AuthResult {
-  user: Omit<UserEntity, "password" | "refreshToken">;
+  user: Omit<UserEntity, "password">;
   tokens: AuthTokens;
 }
 
@@ -37,8 +37,8 @@ function buildPayload(user: UserEntity): TokenPayload {
   return { userId: user.id, email: user.email, role: user.role };
 }
 
-function sanitizeUser(user: UserEntity): Omit<UserEntity, "password" | "refreshToken"> {
-  const { password: _p, refreshToken: _rt, ...safeUser } = user;
+function sanitizeUser(user: UserEntity): Omit<UserEntity, "password"> {
+  const { password: _p, ...safeUser } = user;
   return safeUser;
 }
 
@@ -143,7 +143,7 @@ export class AuthService {
   /**
    * Retrieves profile information of the currently authenticated user.
    */
-  async getProfile(userId: string): Promise<Omit<UserEntity, "password" | "refreshToken">> {
+  async getProfile(userId: string): Promise<Omit<UserEntity, "password">> {
     const user = await userRepository.findById(userId);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);

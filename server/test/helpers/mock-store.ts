@@ -1,6 +1,8 @@
 import { userRepository, type UserEntity } from "../../src/repositories/user.repository.js";
 import { refreshTokenRepository, type RefreshTokenEntity } from "../../src/repositories/refresh-token.repository.js";
 import { customerRepository, type CustomerEntity } from "../../src/repositories/customer.repository.js";
+import { storeRepository, type StoreEntity } from "../../src/repositories/store.repository.js";
+import { batchRepository, type BatchEntity } from "../../src/repositories/batch.repository.js";
 import { hashPassword } from "../../src/utils/password.js";
 import { USER_ROLES, CUSTOMER_TAGS } from "../../src/constants/index.js";
 
@@ -8,8 +10,10 @@ export async function setupInMemoryStore() {
   const users: Map<string, UserEntity> = new Map();
   const refreshTokens: Map<string, RefreshTokenEntity> = new Map();
   const customers: Map<string, CustomerEntity> = new Map();
+  const stores: Map<string, StoreEntity> = new Map();
+  const batches: Map<string, BatchEntity> = new Map();
 
-  // Seed default accounts in memory
+  // Seed default accounts in memory (PRD v2: OWNER & ADMIN only)
   const defaultPassword = await hashPassword("Password123!");
 
   const owner: UserEntity = {
@@ -38,22 +42,21 @@ export async function setupInMemoryStore() {
     updatedAt: new Date(),
   };
 
-  const warehouse: UserEntity = {
-    id: "user-warehouse-001",
-    email: "warehouse@jastipops.com",
-    name: "Warehouse JastipOps",
-    password: defaultPassword,
-    role: USER_ROLES.WAREHOUSE,
+  users.set(owner.id, owner);
+  users.set(admin.id, admin);
+
+  // Seed default store IHERB
+  const iherb: StoreEntity = {
+    id: "store-iherb-001",
+    code: "IHERB",
+    name: "iHerb",
+    baseUrl: "https://www.iherb.com",
+    currencyCode: "USD",
     isActive: true,
-    mustChangePassword: false,
-    lastLoginAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
-
-  users.set(owner.id, owner);
-  users.set(admin.id, admin);
-  users.set(warehouse.id, warehouse);
+  stores.set(iherb.id, iherb);
 
   // 1. Mock UserRepository methods
   userRepository.findByEmail = async (email: string) => {
@@ -242,6 +245,7 @@ export async function setupInMemoryStore() {
       postalCode: data.postalCode ?? null,
       recipientName: data.recipientName ?? null,
       tag: (data.tag ?? CUSTOMER_TAGS.REGULAR) as any,
+      mustPayFull: data.mustPayFull ?? false,
       waOptIn: data.waOptIn ?? true,
       waOptInAt: data.waOptIn !== false ? new Date() : null,
       notes: data.notes ?? null,
@@ -267,6 +271,7 @@ export async function setupInMemoryStore() {
       ...(data.postalCode !== undefined && { postalCode: data.postalCode }),
       ...(data.recipientName !== undefined && { recipientName: data.recipientName }),
       ...(data.tag && { tag: data.tag as any }),
+      ...(typeof data.mustPayFull === "boolean" && { mustPayFull: data.mustPayFull }),
       ...(typeof data.waOptIn === "boolean" && { waOptIn: data.waOptIn }),
       ...(data.notes !== undefined && { notes: data.notes }),
       updatedAt: new Date(),
@@ -282,5 +287,146 @@ export async function setupInMemoryStore() {
     }
   };
 
-  return { users, refreshTokens, customers };
+  // 4. Mock StoreRepository
+  storeRepository.findById = async (id: string) => {
+    const s = stores.get(id);
+    return s ? { ...s } : null;
+  };
+
+  storeRepository.findByCode = async (code: string) => {
+    for (const s of stores.values()) {
+      if (s.code === code) return { ...s };
+    }
+    return null;
+  };
+
+  storeRepository.findMany = async (filter) => {
+    let list = Array.from(stores.values());
+    if (typeof filter.isActive === "boolean") {
+      list = list.filter((s) => s.isActive === filter.isActive);
+    }
+    const total = list.length;
+    const page = filter.page || 1;
+    const limit = filter.limit || 20;
+    const skip = (page - 1) * limit;
+    return { stores: list.slice(skip, skip + limit), total };
+  };
+
+  storeRepository.create = async (data) => {
+    const id = `store-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newStore: StoreEntity = {
+      id,
+      code: data.code,
+      name: data.name,
+      baseUrl: data.baseUrl ?? null,
+      currencyCode: data.currencyCode,
+      isActive: data.isActive ?? true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    stores.set(id, newStore);
+    return { ...newStore };
+  };
+
+  storeRepository.update = async (id, data) => {
+    const s = stores.get(id);
+    if (!s) throw new Error("Store not found");
+    const updated: StoreEntity = {
+      ...s,
+      ...(data.name !== undefined && { name: data.name }),
+      ...(data.baseUrl !== undefined && { baseUrl: data.baseUrl }),
+      ...(data.currencyCode !== undefined && { currencyCode: data.currencyCode }),
+      ...(typeof data.isActive === "boolean" && { isActive: data.isActive }),
+      updatedAt: new Date(),
+    };
+    stores.set(id, updated);
+    return { ...updated };
+  };
+
+  // 5. Mock BatchRepository
+  batchRepository.findById = async (id: string) => {
+    const b = batches.get(id);
+    return b ? { ...b, costs: b.costs ? [...b.costs] : [] } : null;
+  };
+
+  batchRepository.findByCode = async (code: string) => {
+    for (const b of batches.values()) {
+      if (b.code === code) return { ...b };
+    }
+    return null;
+  };
+
+  batchRepository.findMany = async (filter) => {
+    let list = Array.from(batches.values());
+    if (filter.storeId) list = list.filter((b) => b.storeId === filter.storeId);
+    if (filter.status) list = list.filter((b) => b.status === filter.status);
+    const total = list.length;
+    const page = filter.page || 1;
+    const limit = filter.limit || 20;
+    const skip = (page - 1) * limit;
+    return { batches: list.slice(skip, skip + limit), total };
+  };
+
+  batchRepository.create = async (data) => {
+    const id = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const s = stores.get(data.storeId);
+    const newBatch: BatchEntity = {
+      id,
+      storeId: data.storeId,
+      code: data.code,
+      name: data.name,
+      currencyCode: data.currencyCode,
+      visaRate: data.visaRate,
+      visaRateDate: data.visaRateDate ?? null,
+      rateIdr: data.rateIdr,
+      feeType: data.feeType as any,
+      feeValue: data.feeValue,
+      roundingIdr: data.roundingIdr ?? 100,
+      minPaidPercent: data.minPaidPercent ?? 50,
+      allocateBy: (data.allocateBy ?? "WEIGHT") as any,
+      cutoffAt: data.cutoffAt ?? null,
+      storeEndsAt: data.storeEndsAt ?? null,
+      status: "OPEN",
+      storeOrderNo: null,
+      actualCostForeign: null,
+      actualRateIdr: null,
+      invoiceSeq: 0,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      store: s ? { id: s.id, code: s.code, name: s.name, currencyCode: s.currencyCode } : undefined,
+      costs: [],
+    };
+    batches.set(id, newBatch);
+    return { ...newBatch };
+  };
+
+  batchRepository.update = async (id, data) => {
+    const b = batches.get(id);
+    if (!b) throw new Error("Batch not found");
+    const updated: BatchEntity = {
+      ...b,
+      ...(data as Partial<BatchEntity>),
+      updatedAt: new Date(),
+    };
+    batches.set(id, updated);
+    return { ...updated };
+  };
+
+  batchRepository.updateStatus = async (id, status) => {
+    const b = batches.get(id);
+    if (!b) throw new Error("Batch not found");
+    const updated: BatchEntity = { ...b, status: status as any, updatedAt: new Date() };
+    batches.set(id, updated);
+    return { ...updated };
+  };
+
+  batchRepository.updateRate = async (id, rateIdr) => {
+    const b = batches.get(id);
+    if (!b) throw new Error("Batch not found");
+    const updated: BatchEntity = { ...b, rateIdr, updatedAt: new Date() };
+    batches.set(id, updated);
+    return { ...updated };
+  };
+
+  return { users, refreshTokens, customers, stores, batches };
 }

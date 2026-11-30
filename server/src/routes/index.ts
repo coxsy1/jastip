@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { authRoutes } from "./auth.routes.js";
 import { userRoutes } from "./user.routes.js";
 import { customerRoutes } from "./customer.routes.js";
+import { storeRoutes } from "./store.routes.js";
+import { batchRoutes } from "./batch.routes.js";
 import { clientRoutes } from "./client.routes.js";
 import { JsonResponse } from "../utils/response.js";
 import { db } from "../db/client.js";
@@ -44,11 +46,13 @@ apiRouter.get("/health", async (c) => {
 
 // ============================================================================
 // 2. ADMIN PANEL / BACK OFFICE ROUTES (INTERNAL OPERATIONS)
-// Memerlukan autentikasi JWT + penegakan RBAC (Owner, Admin, Warehouse)
+// Memerlukan autentikasi JWT + penegakan RBAC (Owner, Admin)
 // ============================================================================
 apiRouter.route("/auth", authRoutes);
 apiRouter.route("/users", userRoutes);
 apiRouter.route("/customers", customerRoutes);
+apiRouter.route("/stores", storeRoutes);
+apiRouter.route("/batches", batchRoutes);
 
 // ============================================================================
 // 3. WEB CLIENT / CUSTOMER PORTAL ROUTES (PUBLIC / CLIENT-FACING)

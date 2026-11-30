@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
+import { secureHeaders } from "hono/secure-headers";
+import { ZodError } from "zod";
 import { config } from "./config/index.js";
 import { apiRouter } from "./routes/index.js";
 import { AUTH_CONSTANTS, ERROR_CODES } from "./constants/index.js";
@@ -11,6 +13,7 @@ import { AppError } from "./utils/error.js";
 const app = new Hono();
 
 // Global Middlewares
+app.use("*", secureHeaders());
 app.use("*", logger());
 app.use(
   "*",
@@ -44,6 +47,16 @@ app.onError((err: any, c) => {
 
   if (err instanceof AppError) {
     return JsonResponse.error(c, err.code, err.message, err.statusCode, err.details);
+  }
+
+  // Handle Zod validation error thrown directly
+  if (err instanceof ZodError || err?.name === "ZodError") {
+    return JsonResponse.badRequest(
+      c,
+      "Validasi input gagal",
+      err.issues ?? err.errors,
+      ERROR_CODES.VALIDATION_ERROR
+    );
   }
 
   // Handle Prisma unique constraint violation (P2002)

@@ -10,10 +10,10 @@ async function main() {
   const saltRounds = Number(process.env.BCRYPT_SALT_ROUNDS) || 12;
   const defaultPassword = await bcrypt.hash("Password123!", saltRounds);
 
+  // PRD v2: hanya OWNER dan ADMIN
   const users = [
     { email: "owner@jastipops.com", name: "Owner JastipOps", role: Role.OWNER },
     { email: "admin@jastipops.com", name: "Admin JastipOps", role: Role.ADMIN },
-    { email: "warehouse@jastipops.com", name: "Warehouse JastipOps", role: Role.WAREHOUSE },
   ];
 
   await Promise.all(
@@ -34,7 +34,20 @@ async function main() {
     )
   );
 
-  console.log(`✅ ${users.length} user (Owner, Admin, Warehouse) berhasil di-seed!`);
+  // Seed Store IHERB (PRD v2 §3)
+  await prisma.store.upsert({
+    where: { code: "IHERB" },
+    update: { name: "iHerb", currencyCode: "USD" },
+    create: {
+      code: "IHERB",
+      name: "iHerb",
+      baseUrl: "https://www.iherb.com",
+      currencyCode: "USD",
+      isActive: true,
+    },
+  });
+
+  console.log(`✅ ${users.length} user (Owner, Admin) + Store IHERB berhasil di-seed!`);
 }
 
 await main()

@@ -13,13 +13,13 @@ function generateSecureRandomPassword(): string {
   return `Jastip${randomChars}1!`;
 }
 
-function sanitizeUser(user: UserEntity): Omit<UserEntity, "password" | "refreshToken"> {
-  const { password: _p, refreshToken: _rt, ...safeUser } = user;
+function sanitizeUser(user: UserEntity): Omit<UserEntity, "password"> {
+  const { password: _p, ...safeUser } = user;
   return safeUser;
 }
 
 export class UserService {
-  async listUsers(filter: UserQueryFilter): Promise<{ users: Omit<UserEntity, "password" | "refreshToken">[]; total: number }> {
+  async listUsers(filter: UserQueryFilter): Promise<{ users: Omit<UserEntity, "password">[]; total: number }> {
     const { users, total } = await userRepository.findMany(filter);
     return {
       users: users.map(sanitizeUser),
@@ -27,7 +27,7 @@ export class UserService {
     };
   }
 
-  async getUserById(id: string): Promise<Omit<UserEntity, "password" | "refreshToken">> {
+  async getUserById(id: string): Promise<Omit<UserEntity, "password">> {
     const user = await userRepository.findById(id);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);
@@ -35,7 +35,7 @@ export class UserService {
     return sanitizeUser(user);
   }
 
-  async createUser(input: CreateUserInput, actorId?: string): Promise<{ user: Omit<UserEntity, "password" | "refreshToken">; initialPassword: string }> {
+  async createUser(input: CreateUserInput, actorId?: string): Promise<{ user: Omit<UserEntity, "password">; initialPassword: string }> {
     const email = input.email.toLowerCase().trim();
 
     const existing = await userRepository.findByEmail(email);
@@ -76,7 +76,7 @@ export class UserService {
     };
   }
 
-  async updateUser(id: string, input: UpdateUserInput, actorId?: string): Promise<Omit<UserEntity, "password" | "refreshToken">> {
+  async updateUser(id: string, input: UpdateUserInput, actorId?: string): Promise<Omit<UserEntity, "password">> {
     const user = await userRepository.findById(id);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);
@@ -119,7 +119,7 @@ export class UserService {
     return sanitizeUser(updated);
   }
 
-  async toggleStatus(id: string, isActive: boolean, actorId?: string): Promise<Omit<UserEntity, "password" | "refreshToken">> {
+  async toggleStatus(id: string, isActive: boolean, actorId?: string): Promise<Omit<UserEntity, "password">> {
     const user = await userRepository.findById(id);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);

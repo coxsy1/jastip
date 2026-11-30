@@ -4,11 +4,9 @@ import { authController } from "../controllers/auth.controller.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 import {
   loginSchema,
-  registerSchema,
   changePasswordSchema,
   refreshTokenSchema,
 } from "../validators/auth.validator.js";
-import { config } from "../config/index.js";
 import { ERROR_CODES } from "../constants/index.js";
 import { JsonResponse } from "../utils/response.js";
 
@@ -29,26 +27,14 @@ authRoutes.post(
   (c) => authController.login(c)
 );
 
-// POST /auth/register — Diblokir di environment production (PRD USR-1)
-authRoutes.post(
-  "/register",
-  (c, next) => {
-    if (config.app.env === "production") {
-      return JsonResponse.forbidden(
-        c,
-        "Registrasi publik dinonaktifkan. Akun baru hanya dapat dibuat oleh Owner via POST /api/v1/users",
-        ERROR_CODES.FORBIDDEN
-      );
-    }
-    return next();
-  },
-  zValidator("json", registerSchema, (result, c) => {
-    if (!result.success) {
-      return JsonResponse.badRequest(c, "Validasi input registrasi gagal", result.error.issues);
-    }
-  }),
-  (c) => authController.register(c)
-);
+// POST /auth/register — Ditutup (PRD v2 & TODO Tahap 1: akun hanya dibuat oleh Owner via POST /api/v1/users)
+authRoutes.post("/register", (c) => {
+  return JsonResponse.forbidden(
+    c,
+    "Registrasi publik ditutup. Akun baru hanya dapat dibuat oleh Owner via POST /api/v1/users",
+    ERROR_CODES.FORBIDDEN
+  );
+});
 
 // POST /auth/refresh — Rotasi refresh token dengan validasi body
 authRoutes.post(
