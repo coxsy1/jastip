@@ -3,8 +3,16 @@ import { refreshTokenRepository, type RefreshTokenEntity } from "../../src/repos
 import { customerRepository, type CustomerEntity } from "../../src/repositories/customer.repository.js";
 import { storeRepository, type StoreEntity } from "../../src/repositories/store.repository.js";
 import { batchRepository, type BatchEntity } from "../../src/repositories/batch.repository.js";
+import {
+  orderRepository,
+  type OrderEntity,
+  type OrderItemEntity,
+} from "../../src/repositories/order.repository.js";
+import { calculateOrderTotals } from "../../src/domain/orderTotals.js";
+import { deriveOrderStatusFromItems } from "../../src/domain/stateMachine.js";
+import { formatInvoiceCode } from "../../src/domain/invoice.js";
 import { hashPassword } from "../../src/utils/password.js";
-import { USER_ROLES, CUSTOMER_TAGS } from "../../src/constants/index.js";
+import { USER_ROLES, CUSTOMER_TAGS, type ItemStatus, type OrderStatus } from "../../src/constants/index.js";
 
 export async function setupInMemoryStore() {
   const users: Map<string, UserEntity> = new Map();
@@ -12,6 +20,8 @@ export async function setupInMemoryStore() {
   const customers: Map<string, CustomerEntity> = new Map();
   const stores: Map<string, StoreEntity> = new Map();
   const batches: Map<string, BatchEntity> = new Map();
+  const orders: Map<string, OrderEntity> = new Map();
+  const orderItems: Map<string, OrderItemEntity> = new Map();
 
   // Seed default accounts in memory (PRD v2: OWNER & ADMIN only)
   const defaultPassword = await hashPassword("Password123!");
@@ -428,5 +438,232 @@ export async function setupInMemoryStore() {
     return { ...updated };
   };
 
-  return { users, refreshTokens, customers, stores, batches };
+  batchRepository.incrementInvoiceSeq = async (batchId) => {
+    const b = batches.get(batchId);
+    if (!b) throw new Error("Batch not found");
+    b.invoiceSeq += 1;
+    return b.invoiceSeq;
+  };
+
+  // 6. Mock OrderRepository
+  const hydrateOrder = (o: OrderEntity): OrderEntity => {
+    const items = Array.from(orderItems.values()).filter((i) => i.orderId === o.id);
+    const b = batches.get(o.batchId);
+    const c = customers.get(o.customerId);
+    return {
+      ...o,
+      items: items.map((i) => ({ ...i })),
+      fees: o.fees ? [...o.fees] : [],
+      batch: b
+        ? { id: b.id, code: b.code, name: b.name, status: b.status, currencyCode: b.currencyCode }
+        : undefined,
+      customer: c
+        ? { id: c.id, name: c.name, phoneWa: c.phoneWa, mustPayFull: c.mustPayFull }
+        : undefined,
+    };
+  };
+
+  const recalcMockOrder = (orderId: string): OrderEntity => {
+    const o = orders.get(orderId);
+    if (!o) throw new Error("Order not found");
+    const items = Array.from(orderItems.values()).filter((i) => i.orderId === orderId);
+    const totals = calculateOrderTotals({
+      items,
+      fees: o.fees ?? [],
+      discount: o.discount,
+      paidAmount: o.paidAmount,
+    });
+    const nextStatus = deriveOrderStatusFromItems(
+      o.status,
+      items.map((i) => i.status)
+    );
+    o.status = nextStatus;
+    o.itemsTotal = totals.itemsTotal;
+    o.feesTotal = totals.feesTotal;
+    o.totalAmount = totals.totalAmount;
+    o.paymentStatus = totals.paymentStatus;
+    o.updatedAt = new Date();
+    return hydrateOrder(o);
+  };
+
+  orderRepository.findById = async (id, includeDeleted = false) => {
+    const o = orders.get(id);
+    if (!o) return null;
+    if (!includeDeleted && o.deletedAt !== null) return null;
+    return hydrateOrder(o);
+  };
+
+  orderRepository.findItemById = async (itemId) => {
+    const item = orderItems.get(itemId);
+    if (!item) return null;
+    const o = orders.get(item.orderId);
+    if (!o || o.deletedAt !== null) return null;
+    return { ...item, order: hydrateOrder(o) };
+  };
+
+  orderRepository.findMany = async (filter) => {
+    let list = Array.from(orders.values()).filter((o) => o.deletedAt === null);
+    if (filter.batchId) list = list.filter((o) => o.batchId === filter.batchId);
+    if (filter.customerId) list = list.filter((o) => o.customerId === filter.customerId);
+    if (filter.status) list = list.filter((o) => o.status === filter.status);
+    if (filter.paymentStatus) list = list.filter((o) => o.paymentStatus === filter.paymentStatus);
+    if (filter.q) {
+      const q = filter.q.toLowerCase();
+      list = list.filter(
+        (o) =>
+          o.invoiceCode.toLowerCase().includes(q) ||
+          o.shipName.toLowerCase().includes(q) ||
+          o.shipPhone.includes(q)
+      );
+    }
+    const total = list.length;
+    const page = filter.page || 1;
+    const limit = filter.limit || 20;
+    const skip = (page - 1) * limit;
+    return { orders: list.slice(skip, skip + limit).map(hydrateOrder), total };
+  };
+
+  orderRepository.findByCustomerId = async (customerId) => {
+    return Array.from(orders.values())
+      .filter((o) => o.customerId === customerId && o.deletedAt === null)
+      .map(hydrateOrder);
+  };
+
+  orderRepository.createWithItems = async (data) => {
+    const seq = await batchRepository.incrementInvoiceSeq(data.batchId);
+    const invoiceCode = formatInvoiceCode(data.batchCode, seq);
+    const id = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const totals = calculateOrderTotals({
+      items: data.items,
+      fees: [],
+      discount: data.discount,
+      paidAmount: 0,
+    });
+
+    const newOrder: OrderEntity = {
+      id,
+      invoiceCode,
+      batchId: data.batchId,
+      customerId: data.customerId,
+      createdById: data.createdById,
+      shipName: data.shipName,
+      shipPhone: data.shipPhone,
+      shipAddress: data.shipAddress,
+      status: "OPEN",
+      discount: totals.discount,
+      itemsTotal: totals.itemsTotal,
+      feesTotal: totals.feesTotal,
+      totalAmount: totals.totalAmount,
+      paidAmount: 0,
+      paymentStatus: totals.paymentStatus,
+      courier: null,
+      trackingNumber: null,
+      localShippingCost: 0,
+      invoiceIssuedAt: null,
+      cancelReason: null,
+      deletedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      fees: [],
+    };
+    orders.set(id, newOrder);
+
+    for (const item of data.items) {
+      const itemId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      orderItems.set(itemId, {
+        id: itemId,
+        orderId: id,
+        name: item.name,
+        url: item.url ?? null,
+        qty: item.qty,
+        priceForeign: item.priceForeign,
+        rateSnapshot: item.rateSnapshot,
+        unitPriceIdr: item.unitPriceIdr,
+        feeIdr: item.feeIdr,
+        weightG: item.weightG ?? null,
+        status: "PENDING",
+        note: item.note ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+
+    return hydrateOrder(newOrder);
+  };
+
+  orderRepository.updateOrderAndRecalc = async (orderId, data) => {
+    const o = orders.get(orderId);
+    if (!o) throw new Error("Order not found");
+    if (data.shipName !== undefined) o.shipName = data.shipName;
+    if (data.shipPhone !== undefined) o.shipPhone = data.shipPhone;
+    if (data.shipAddress !== undefined) o.shipAddress = data.shipAddress;
+    if (data.discount !== undefined) o.discount = data.discount;
+    return recalcMockOrder(orderId);
+  };
+
+  orderRepository.cancelOrderAndRecalc = async (orderId, reason) => {
+    const o = orders.get(orderId);
+    if (!o) throw new Error("Order not found");
+    for (const item of orderItems.values()) {
+      if (item.orderId === orderId && item.status !== "CANCELLED") {
+        item.status = "CANCELLED";
+      }
+    }
+    o.status = "CANCELLED";
+    o.cancelReason = reason;
+    return recalcMockOrder(orderId);
+  };
+
+  orderRepository.addItemAndRecalc = async (orderId, item) => {
+    const itemId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    orderItems.set(itemId, {
+      id: itemId,
+      orderId,
+      name: item.name,
+      url: item.url ?? null,
+      qty: item.qty,
+      priceForeign: item.priceForeign,
+      rateSnapshot: item.rateSnapshot,
+      unitPriceIdr: item.unitPriceIdr,
+      feeIdr: item.feeIdr,
+      weightG: item.weightG ?? null,
+      status: "PENDING",
+      note: item.note ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return recalcMockOrder(orderId);
+  };
+
+  orderRepository.updateItemAndRecalc = async (itemId, orderId, data) => {
+    const item = orderItems.get(itemId);
+    if (!item) throw new Error("Item not found");
+    Object.assign(item, {
+      ...(data.name !== undefined && { name: data.name }),
+      ...(data.url !== undefined && { url: data.url }),
+      ...(data.qty !== undefined && { qty: data.qty }),
+      ...(data.priceForeign !== undefined && { priceForeign: data.priceForeign }),
+      ...(data.unitPriceIdr !== undefined && { unitPriceIdr: data.unitPriceIdr }),
+      ...(data.feeIdr !== undefined && { feeIdr: data.feeIdr }),
+      ...(data.weightG !== undefined && { weightG: data.weightG }),
+      ...(data.note !== undefined && { note: data.note }),
+      updatedAt: new Date(),
+    });
+    return recalcMockOrder(orderId);
+  };
+
+  orderRepository.deleteItemAndRecalc = async (itemId, orderId) => {
+    orderItems.delete(itemId);
+    return recalcMockOrder(orderId);
+  };
+
+  orderRepository.updateItemStatusAndRecalc = async (itemId, orderId, status) => {
+    const item = orderItems.get(itemId);
+    if (!item) throw new Error("Item not found");
+    item.status = status;
+    item.updatedAt = new Date();
+    return recalcMockOrder(orderId);
+  };
+
+  return { users, refreshTokens, customers, stores, batches, orders, orderItems };
 }

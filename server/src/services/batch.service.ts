@@ -7,11 +7,10 @@ import { storeRepository } from "../repositories/store.repository.js";
 import { AppError } from "../utils/error.js";
 import {
   ERROR_CODES,
-  BATCH_STATUS_TRANSITIONS,
-  BATCH_STATUSES,
   USER_ROLES,
   type UserRole,
 } from "../constants/index.js";
+import { validateBatchTransition } from "../domain/stateMachine.js";
 import { writeAuditLog } from "../utils/audit.js";
 import type {
   CreateBatchInput,
@@ -19,14 +18,6 @@ import type {
   UpdateBatchStatusInput,
   UpdateBatchRateInput,
 } from "../validators/batch.validator.js";
-
-const BATCH_STAGE_ORDER: Record<string, number> = {
-  OPEN: 0,
-  CLOSED: 1,
-  ORDERED: 2,
-  ARRIVED: 3,
-  DONE: 4,
-};
 
 export class BatchService {
   async listBatches(filter: BatchQueryFilter): Promise<{ batches: BatchEntity[]; total: number }> {
@@ -144,37 +135,12 @@ export class BatchService {
 
     if (currentStatus === newStatus) return batch;
 
-    const allowedForward = BATCH_STATUS_TRANSITIONS[currentStatus] || [];
-    const isForward = allowedForward.includes(newStatus);
-
-    if (!isForward) {
-      const currentOrder = BATCH_STAGE_ORDER[currentStatus];
-      const newOrder = BATCH_STAGE_ORDER[newStatus];
-      const isBackward =
-        (currentOrder !== undefined && newOrder !== undefined && newOrder < currentOrder) ||
-        (currentStatus === BATCH_STATUSES.CANCELLED && newStatus === BATCH_STATUSES.OPEN);
-
-      if (!isBackward) {
-        throw AppError.conflict(
-          `Transisi status batch dari ${currentStatus} ke ${newStatus} tidak valid`,
-          ERROR_CODES.INVALID_STATE_TRANSITION
-        );
-      }
-
-      // Mundur hanya Owner dengan alasan
-      if (actorRole !== USER_ROLES.OWNER) {
-        throw AppError.forbidden(
-          "Hanya Owner yang boleh memundurkan status batch",
-          ERROR_CODES.FORBIDDEN
-        );
-      }
-      if (!input.reason || input.reason.trim().length === 0) {
-        throw AppError.badRequest(
-          "Alasan wajib diisi untuk memundurkan status batch",
-          ERROR_CODES.VALIDATION_ERROR
-        );
-      }
-    }
+    validateBatchTransition({
+      currentStatus,
+      targetStatus: newStatus,
+      actorRole,
+      reason: input.reason,
+    });
 
     const updated = await batchRepository.updateStatus(id, newStatus);
 

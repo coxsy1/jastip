@@ -64,6 +64,61 @@ export const BATCH_COST_TYPES = {
 
 export type BatchCostType = (typeof BATCH_COST_TYPES)[keyof typeof BATCH_COST_TYPES];
 
+export const ORDER_STATUSES = {
+  OPEN: "OPEN",
+  PURCHASED: "PURCHASED",
+  ARRIVED: "ARRIVED",
+  SHIPPED: "SHIPPED",
+  DONE: "DONE",
+  CANCELLED: "CANCELLED",
+} as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[keyof typeof ORDER_STATUSES];
+
+export const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
+  OPEN: ["PURCHASED", "CANCELLED"],
+  PURCHASED: ["ARRIVED", "CANCELLED"],
+  ARRIVED: ["SHIPPED", "CANCELLED"],
+  SHIPPED: ["DONE"],
+  DONE: [],
+  CANCELLED: [],
+};
+
+export const ITEM_STATUSES = {
+  PENDING: "PENDING",
+  ORDERED: "ORDERED",
+  ARRIVED: "ARRIVED",
+  CANCELLED: "CANCELLED",
+} as const;
+
+export type ItemStatus = (typeof ITEM_STATUSES)[keyof typeof ITEM_STATUSES];
+
+export const ITEM_STATUS_TRANSITIONS: Record<string, string[]> = {
+  PENDING: ["ORDERED", "CANCELLED"],
+  ORDERED: ["ARRIVED", "CANCELLED"],
+  ARRIVED: [],
+  CANCELLED: [],
+};
+
+export const PAYMENT_STATUSES = {
+  UNPAID: "UNPAID",
+  PARTIAL: "PARTIAL",
+  PAID: "PAID",
+  OVERPAID: "OVERPAID",
+} as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[keyof typeof PAYMENT_STATUSES];
+
+export const ORDER_FEE_TYPES = {
+  INTL_SHIPPING: "INTL_SHIPPING",
+  FORWARDER: "FORWARDER",
+  CUSTOMS: "CUSTOMS",
+  LOCAL_SHIPPING: "LOCAL_SHIPPING",
+  OTHER: "OTHER",
+} as const;
+
+export type OrderFeeType = (typeof ORDER_FEE_TYPES)[keyof typeof ORDER_FEE_TYPES];
+
 export const HTTP_STATUS = {
   OK: 200,
   CREATED: 201,

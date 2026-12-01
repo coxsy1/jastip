@@ -14,11 +14,10 @@
 - [x] Enum `Role` jadi `OWNER, ADMIN` saja (hapus `WAREHOUSE`/`SHOPPER`; seed ikut diubah)
 - [x] `AppError` + kode error (`VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, DUPLICATE_PHONE, BATCH_CLOSED, INVALID_STATE_TRANSITION, PAYMENT_ALREADY_VOID, RECAP_LOCKED, PASSWORD_CHANGE_REQUIRED, RATE_LIMITED`) + `onError` global (Zod, Prisma P2002→409 / P2025→404 / P2023→400, 500 tanpa stack)
 - [x] `secureHeaders`, CORS whitelist, logger Hono
-- [x] Util: `pagination.ts`, `audit.ts`, `rateLimiter.ts`
+- [x] Util: `pagination.ts`, `audit.ts`, `rateLimiter.ts`, `money.ts` (`roundUpTo` presisi BigInt tanpa float drift)
 - [x] `sanitizeForRole`: buang `actualCostForeign, actualRateIdr, costs, profit` untuk non-Owner
 - [x] Test harness in-memory (`tsx --test`) + `.env.example`
 - [x] `x-api-key` validasi `timingSafeEqual`
-- [ ] Util: `money.ts` (`roundUpTo` via `decimal.js`) — masuk Tahap 4
 - [ ] Logger Pino (redaksi password/token) — saat ini pakai Hono logger bawaan
 - [ ] Vitest + DB uji, `docker-compose.yml`, CI (typecheck + test)
 
@@ -56,24 +55,24 @@
 - [x] Test integrasi (`test/integration/store-batch.test.ts`): RBAC, validasi tanggal, transisi status, ubah kurs, sanitasi Admin *(menunggu dijalankan di lingkungan dengan Node.js + `npm install`)*
 
 ## TAHAP 4: Fungsi Hitung (murni, tanpa DB, test dulu)
-- [ ] `pricing.ts`: `unitPriceIdr = ceil(priceForeign × rate, rounding)`, `unitFee` (FIXED/PERCENT), `lineTotal` (item `CANCELLED` = 0)
-- [ ] `orderTotals.ts`: total item + biaya − diskon, sisa, `derivePaymentStatus` (UNPAID/PARTIAL/PAID/OVERPAID)
-- [ ] `allocation.ts`: bagi biaya proporsional metode **sisa terbesar** (Σ = total persis) untuk bobot WEIGHT/VALUE/EQUAL; bulatkan ke atas Rp 100 per order
-- [ ] `profit.ts`: profit batch = tagihan − (`actualCostForeign × actualRateIdr`) − Σ biaya batch; rincian fee / selisih kurs / sisa
-- [ ] `stateMachine.ts` (batch, order, item) dan `invoice.ts` (`JO-{KODEBATCH}-{URUT4}`)
-- [ ] Test: contoh PRD (USD 25 × 16.350, fee 15.000, qty 2 → Rp 847.600) + skenario pembulatan, batal, bagi biaya
+- [x] `pricing.ts`: `unitPriceIdr = ceil(priceForeign × rate, rounding)`, `unitFee` (FIXED/PERCENT), `lineTotal` (item `CANCELLED` = 0)
+- [x] `orderTotals.ts`: total item + biaya − diskon, sisa, `derivePaymentStatus` (UNPAID/PARTIAL/PAID/OVERPAID)
+- [x] `allocation.ts`: bagi biaya proporsional metode **sisa terbesar** (Σ = total persis) untuk bobot WEIGHT/VALUE/EQUAL; kelipatan Rp 100 per order
+- [x] `profit.ts`: profit batch = tagihan − (`actualCostForeign × actualRateIdr`) − Σ biaya batch; rincian fee / selisih kurs / sisa biaya
+- [x] `stateMachine.ts` (batch, order, item) dan `invoice.ts` (`JO-{KODEBATCH}-{URUT4}`)
+- [x] Test unit (`test/unit/domain.test.ts`): contoh PRD (USD 25 × 16.350, fee 15.000, qty 2 → Rp 847.600) + skenario pembulatan, batal, bagi biaya *(menunggu dijalankan di lingkungan dengan Node.js)*
 
 ## TAHAP 5: Order & Item  → *Rilis A dimulai di sini*
-- [ ] Skema `Order` + `OrderItem` + `OrderFee` (lihat PRD bagian 6); enum `OrderStatus {OPEN, PURCHASED, ARRIVED, SHIPPED, DONE, CANCELLED}`, `ItemStatus {PENDING, ORDERED, ARRIVED, CANCELLED}`; indeks `orders(batchId,status)`, `orders(customerId)`, `order_items(orderId)`
-- [ ] Invoice atomik: `UPDATE batches SET invoiceSeq = invoiceSeq + 1 RETURNING` dalam transaksi
-- [ ] Buat order: batch harus `OPEN` dan sebelum `cutoffAt` (`BATCH_CLOSED`; Owner boleh dengan alasan); salin alamat customer sebagai snapshot
-- [ ] Tambah item: snapshot `rateSnapshot`, hitung `unitPriceIdr` + `feeIdr`; hitung ulang total order dalam satu transaksi
-- [ ] Ubah/hapus item hanya saat batch belum `ORDERED`; selebihnya Owner + audit
-- [ ] Status order otomatis dari item: semua aktif `ORDERED` → `PURCHASED`; semua aktif `ARRIVED` → `ARRIVED`
-- [ ] Batal order wajib alasan; item `CANCELLED` → total turun, kelebihan bayar → `OVERPAID`
-- [ ] Teks ringkasan WA: `GET /orders/:id/summary-text`
-- [ ] Route (Owner, Admin): `GET, POST /orders`, `GET, PATCH /orders/:id`, `POST /orders/:id/cancel`, `POST /orders/:id/items`, `PATCH, DELETE /order-items/:id`, `PATCH /order-items/:id/status`
-- [ ] Test: kriteria 3, 4, 7; respons Admin tanpa field modal
+- [x] Skema `Order` + `OrderItem` + `OrderFee` + migrasi `20261130010000_tahap_5_orders_items`; enum `OrderStatus`, `ItemStatus`, `PaymentStatus`, `OrderFeeType`; indeks `orders(batchId,status)`, `orders(customerId)`, `order_items(orderId)`
+- [x] Invoice atomik: `UPDATE batches SET invoice_seq = invoice_seq + 1 RETURNING` dalam transaksi
+- [x] Buat order: batch harus `OPEN` dan sebelum `cutoffAt` (`BATCH_CLOSED`; Owner boleh dengan alasan); salin alamat customer sebagai snapshot
+- [x] Tambah item: snapshot `rateSnapshot`, hitung `unitPriceIdr` + `feeIdr`; hitung ulang total order dalam satu transaksi
+- [x] Ubah/hapus item hanya saat batch belum `ORDERED`; selebihnya Owner + reason + audit
+- [x] Status order otomatis dari item: semua aktif `ORDERED` → `PURCHASED`; semua aktif `ARRIVED` → `ARRIVED`
+- [x] Batal order wajib alasan; item `CANCELLED` → total turun, kelebihan bayar → `OVERPAID`
+- [x] Teks ringkasan WA: `GET /orders/:id/summary-text` + agregasi `GET /customers/:id/orders`
+- [x] Route (Owner, Admin): `GET, POST /orders`, `GET, PATCH /orders/:id`, `POST /orders/:id/cancel`, `POST /orders/:id/items`, `PATCH, DELETE /order-items/:id`, `PATCH /order-items/:id/status`
+- [x] Test integrasi (`test/integration/order.test.ts`): kriteria 2, 3, 4, 7; respons Admin tanpa field modal *(menunggu dijalankan di lingkungan dengan Node.js)*
 
 ## TAHAP 6: Pembayaran
 - [ ] Skema `Payment` (`amount Int > 0`, `type DP/PELUNASAN/REFUND`, `method`, `paidAt`, `proofUrl`, `isVoid`, `voidReason`); `paidAmount`/`paymentStatus` order = turunan, dihitung ulang tiap perubahan

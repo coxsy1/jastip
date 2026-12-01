@@ -3,8 +3,9 @@ import {
   type CustomerEntity,
   type CustomerQueryFilter,
 } from "../repositories/customer.repository.js";
+import { orderRepository } from "../repositories/order.repository.js";
 import { AppError } from "../utils/error.js";
-import { ERROR_CODES } from "../constants/index.js";
+import { ERROR_CODES, ORDER_STATUSES } from "../constants/index.js";
 import { writeAuditLog } from "../utils/audit.js";
 import type {
   CreateCustomerInput,
@@ -136,7 +137,7 @@ export class CustomerService {
   }
 
   /**
-   * Retrieves customer order history and balance summary (PRD CUS-4).
+   * Retrieves customer order history and balance summary (PRD §5, TODO Tahap 2/5).
    */
   async getCustomerOrders(customerId: string): Promise<{
     orders: unknown[];
@@ -148,11 +149,18 @@ export class CustomerService {
       throw AppError.notFound("Customer tidak ditemukan", ERROR_CODES.NOT_FOUND);
     }
 
-    // When order module is implemented, this will aggregate orders from order repository.
+    const orders = await orderRepository.findByCustomerId(customerId);
+    const activeOrders = orders.filter((o) => o.status !== ORDER_STATUSES.CANCELLED);
+    const totalSpent = activeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+    const unpaidAmount = activeOrders.reduce(
+      (sum, o) => sum + Math.max(0, o.totalAmount - o.paidAmount),
+      0
+    );
+
     return {
-      orders: [],
-      totalSpent: 0,
-      unpaidAmount: 0,
+      orders,
+      totalSpent,
+      unpaidAmount,
     };
   }
 }

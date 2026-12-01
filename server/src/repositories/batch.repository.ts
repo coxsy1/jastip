@@ -152,6 +152,21 @@ export class BatchRepository {
       include: batchInclude,
     }) as Promise<BatchEntity>;
   }
+
+  /**
+   * Increment invoiceSeq secara atomik dalam transaksi (TODO Tahap 5).
+   */
+  async incrementInvoiceSeq(batchId: string, tx?: Prisma.TransactionClient): Promise<number> {
+    const client = tx ?? db;
+    const rows = await client.$queryRawUnsafe<Array<{ invoice_seq: number }>>(
+      `UPDATE "batches" SET "invoice_seq" = "invoice_seq" + 1 WHERE "id" = $1 RETURNING "invoice_seq"`,
+      batchId
+    );
+    if (!rows || rows.length === 0) {
+      throw new Error(`Batch ${batchId} tidak ditemukan saat increment invoiceSeq`);
+    }
+    return rows[0].invoice_seq;
+  }
 }
 
 export const batchRepository = new BatchRepository();

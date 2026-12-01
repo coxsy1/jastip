@@ -4,6 +4,8 @@ import { userRoutes } from "./user.routes.js";
 import { customerRoutes } from "./customer.routes.js";
 import { storeRoutes } from "./store.routes.js";
 import { batchRoutes } from "./batch.routes.js";
+import { orderRoutes } from "./order.routes.js";
+import { orderItemRoutes } from "./order-item.routes.js";
 import { clientRoutes } from "./client.routes.js";
 import { JsonResponse } from "../utils/response.js";
 import { db } from "../db/client.js";
@@ -53,6 +55,8 @@ apiRouter.route("/users", userRoutes);
 apiRouter.route("/customers", customerRoutes);
 apiRouter.route("/stores", storeRoutes);
 apiRouter.route("/batches", batchRoutes);
+apiRouter.route("/orders", orderRoutes);
+apiRouter.route("/order-items", orderItemRoutes);
 
 // ============================================================================
 // 3. WEB CLIENT / CUSTOMER PORTAL ROUTES (PUBLIC / CLIENT-FACING)
