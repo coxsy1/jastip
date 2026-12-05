@@ -1,3 +1,4 @@
+import "../helpers/test-env.js";
 import { describe, it, before } from "node:test";
 import assert from "node:assert";
 import { app } from "../../src/app.js";
@@ -133,7 +134,7 @@ describe("Integration Tests: Tahap 3 (Store & Batch Module)", () => {
           Authorization: `Bearer ${adminToken}`,
         },
         body: JSON.stringify({
-          storeId: "store-iherb-001",
+          storeId: "00000000-0000-4000-8000-000000000001",
           code: "IHB-2611",
           name: "iHerb November",
           currencyCode: "USD",
@@ -154,7 +155,7 @@ describe("Integration Tests: Tahap 3 (Store & Batch Module)", () => {
           Authorization: `Bearer ${ownerToken}`,
         },
         body: JSON.stringify({
-          storeId: "store-iherb-001",
+          storeId: "00000000-0000-4000-8000-000000000001",
           code: "IHB-BAD-DATE",
           name: "Bad Date Batch",
           currencyCode: "USD",
@@ -177,7 +178,7 @@ describe("Integration Tests: Tahap 3 (Store & Batch Module)", () => {
           Authorization: `Bearer ${ownerToken}`,
         },
         body: JSON.stringify({
-          storeId: "store-iherb-001",
+          storeId: "00000000-0000-4000-8000-000000000001",
           code: "IHB-2611",
           name: "iHerb November 2026",
           currencyCode: "USD",

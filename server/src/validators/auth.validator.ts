@@ -5,15 +5,23 @@ const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
 const passwordErrorMessage = "Password minimal 8 karakter dan wajib mengandung kombinasi huruf dan angka";
 
 export const loginSchema = z.object({
-  email: z.email("Format email tidak valid"),
-  password: z.string().min(1, "Password wajib diisi"),
+  email: z.email("Format email tidak valid")
+  .trim()
+  .toLowerCase()
+  .min(1, "Email wajib diisi")
+  .max(254, "Email terlalu panjang"),
+  password: z.string().min(1, "Password wajib diisi").max(128, "Password terlalu panjang"),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
 export const registerSchema = z.object({
   name: z.string().min(2, "Nama minimal 2 karakter"),
-  email: z.email("Format email tidak valid"),
+  email: z.email("Format email tidak valid")
+  .trim()
+  .toLowerCase()
+  .min(1, "Email wajib diisi")
+  .max(254, "Email terlalu panjang"),
   password: z.string().regex(passwordRegex, passwordErrorMessage),
   role: z.enum([USER_ROLES.OWNER, USER_ROLES.ADMIN]).optional(),
 });

@@ -12,9 +12,21 @@ app:
 
 security:
   apiKey: "${API_KEY}"
+  trustProxy: ${TRUST_PROXY:-false}
 
 database:
   url: "${DATABASE_URL}"
+  poolMax: ${DB_POOL_MAX:-10}
+  poolIdleTimeoutMs: ${DB_POOL_IDLE_TIMEOUT_MS:-30000}
+  poolConnectionTimeoutMs: ${DB_POOL_CONNECTION_TIMEOUT_MS:-5000}
+  queryTimeoutMs: ${DB_QUERY_TIMEOUT_MS:-10000}
+
+redis:
+  url: "${REDIS_URL:-}"
+
+observability:
+  sentryDsn: "${SENTRY_DSN:-}"
+  logLevel: "${LOG_LEVEL:-info}"
 
 jwt:
   accessSecret: "${JWT_ACCESS_SECRET}"
@@ -24,4 +36,4 @@ jwt:
   bcryptSaltRounds: ${BCRYPT_SALT_ROUNDS:-12}
 
 cors:
-  origin: "${CORS_ORIGIN:-*}"
+  origin: "${CORS_ORIGIN:-http://localhost:5173}"

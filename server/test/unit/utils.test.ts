@@ -1,3 +1,4 @@
+import "../helpers/test-env.js";
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { normalizePhoneWa } from "../../src/utils/phone.js";

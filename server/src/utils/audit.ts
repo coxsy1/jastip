@@ -1,4 +1,5 @@
 import { db } from "../db/client.js";
+import { logger } from "./logger.js";
 
 export interface AuditLogInput {
   actorId?: string | null;
@@ -25,7 +26,15 @@ export async function writeAuditLog(input: AuditLogInput): Promise<void> {
         after: input.after ? (input.after as any) : undefined,
       },
     });
-  } catch (err) {
-    console.error(`[AUDIT_LOG_ERROR] Gagal mencatat audit log (${input.action} on ${input.entity}/${input.entityId}):`, err);
+  } catch (err: unknown) {
+    logger.error(
+      {
+        err,
+        entity: input.entity,
+        entityId: input.entityId,
+        action: input.action,
+      },
+      "Failed to write audit log"
+    );
   }
 }

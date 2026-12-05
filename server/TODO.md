@@ -117,6 +117,59 @@
 
 ---
 
+## HARDENING ARSITEKTUR & KEAMANAN (Hasil Audit — Bottom-Up)
+
+> Rencana refactoring bertahap (maks. 1 iterasi per PR/modul, wajib lolos `tsc --noEmit` + test suite, tanpa mengubah kontrak JSON/URL).
+
+### Iterasi 1: Config, Env & Error Class
+- [x] `src/config/index.ts`: validasi Zod untuk `REDIS_URL`, `SENTRY_DSN`, `TRUST_PROXY`, `DB_POOL_MAX`, serta larang `CORS_ORIGIN="*"` saat `credentials: true` di production
+- [x] `src/utils/jwt.ts`, `src/utils/password.ts`, `src/db/client.ts`: hapus pembacaan `process.env` langsung dan fallback secret hardcoded; wajib baca dari `config`
+- [x] `src/utils/error.ts`: tambah properti `isOperational: boolean` pada `AppError`
+
+### Iterasi 2: Observability (Pino Logger, Request ID & Sentry)
+- [x] `src/utils/logger.ts`: setup Pino JSON logger dengan redaksi field sensitif (`password`, `token`, `refreshToken`, `authorization`, `x-api-key`, `phoneWa`)
+- [x] `src/middlewares/request-id.middleware.ts`: sisipkan `X-Request-ID` / Correlation ID di tiap request & log
+- [x] `src/app.ts`, `src/index.ts`, `src/config/index.ts`, `src/utils/audit.ts`: ganti seluruh `console.log`/`console.error` dan `hono/logger` ke Pino logger; integrasikan Sentry (`src/utils/sentry.ts`) untuk error `500` non-operasional
+
+### Iterasi 3: Database Pool, Redis & Graceful Shutdown
+- [ ] `src/db/client.ts`: konfigurasi `pg.Pool` eksplisit (`max`, `idleTimeoutMillis`, `connectionTimeoutMillis`), query timeout, retry transient (*exponential backoff + jitter*), dan fungsi `disconnect`
+- [ ] `src/lib/redis.ts`: setup Redis client dengan timeout & clean disconnect (untuk rate-limiter, cache, dan idempotency)
+- [ ] `src/index.ts`: handle `SIGTERM` dan `SIGINT` (stop terima request baru, draining request aktif, lalu tutup pool DB & Redis)
+- [ ] `src/routes/index.ts`: pisahkan `/health` (liveness) dan `/ready` (readiness cek koneksi DB & Redis)
+
+### Iterasi 4: Security & Rate Limiting Middlewares
+- [ ] `src/utils/client-ip.ts`: implementasi ekstraksi IP aman berbasis `TRUST_PROXY` (hindari spoofing `x-forwarded-for`)
+- [ ] `src/utils/rate-limiter.ts`: ganti `InMemoryRateLimiter` (`Map`) dengan `RedisRateLimiter` (stateless multi-instance) + antarmuka agar mudah di-mock saat test
+- [ ] `src/middlewares/rate-limit.middleware.ts`: tambah Layer-1 IP rate limit (anti-DDoS/spam) dan pastikan seluruh respons `429` mengirim header `Retry-After`
+- [ ] `src/middlewares/idempotency.middleware.ts`: dukung `Idempotency-Key` berbasis Redis pada mutasi kritis (`POST /orders`, `POST /orders/:id/cancel`) + header `Cache-Control`/`ETag` pada endpoint baca/publik
+
+### Iterasi 5: Strict Input Validation & Eliminasi `any` di Validators/Routes
+- [ ] `src/validators/common.validator.ts`: tambah `uuidParamSchema` dan `paginationQuerySchema`
+- [ ] Semua routes & query endpoints (`/users`, `/customers`, `/stores`, `/batches`, `/orders`, `/order-items`): validasi `:id` UUID dan seluruh query params lewat Zod di boundary
+- [ ] `src/validators/customer.validator.ts`: ganti `catch (err: any)` menjadi `catch (err: unknown)`
+
+### Iterasi 6: Repositories (Strict TypeScript, DI, N+1 & RLS)
+- [ ] Semua `src/repositories/*.ts`: hapus seluruh `where: any`, `updateData: any`, dan `as unknown as X`; gunakan tipe `Prisma.*WhereInput` / `*UpdateInput` eksplisit
+- [ ] Suntikkan `PrismaClient` lewat constructor (DI) pada setiap repository agar tidak bergantung langsung pada singleton global
+- [ ] Terapkan konteks RLS PostgreSQL (`SET LOCAL app.current_user_id` / `role`) di transaksi + migrasi kebijakan RLS untuk tabel sensitif (`orders`, `customers`, `audit_logs`)
+- [ ] Optimalkan `orderRepository.findMany` agar list endpoint tidak over-fetching relasi berat (`items`/`fees` hanya bila diperlukan)
+
+### Iterasi 7: Services (DI, Domain Rate Limit, Caching & Ownership)
+- [ ] Semua `src/services/*.ts`: refactor ke Dependency Injection (terima repository, cache, dan rate limiter via constructor) dan hapus `as any` (`customer.service.ts`)
+- [ ] `src/services/auth.service.ts`: pindahkan domain login rate-limiter (`IP + email`) dari `AuthController` ke `AuthService`; pastikan hanya kegagalan kredensial/autentikasi yang dihitung (bukan error `500` server) dan kembalikan `retryAfterSec`
+- [ ] `src/services/store.service.ts` & `src/services/batch.service.ts`: tambah Redis caching + invalidation saat mutasi (`create`/`update`/`status`/`rate`)
+
+### Iterasi 8: Controllers, Centralized Error Handling & OpenAPI Sync
+- [ ] Semua `src/controllers/*.ts`: hapus blok `try/catch` yang membocorkan `err.message` pada `500` atau melewati `app.onError`; biarkan error mengalir ke global error middleware (`app.onError`)
+- [ ] Hapus seluruh `as never` dan `as any` di controller; gunakan tipe hasil `zValidator` yang ketat dan hilangkan parsing manual `c.req.json()` (`authController.logout`/`refreshToken`, `userController.resetPassword`, `orderController.deleteItem`)
+- [ ] Sinkronkan spesifikasi OpenAPI/Swagger dari skema Zod (`@hono/zod-openapi` / endpoint docs) dan bersihkan stub v1.1 di `src/routes/client.routes.ts` (`/campaigns/active`, `/deals`)
+
+### Iterasi 9: Automated Testing (DI Mock & Hardening Coverage)
+- [ ] `test/helpers/mock-store.ts`: refactor agar menyuntikkan mock dependencies via constructor DI (tanpa monkey-patching singleton)
+- [ ] Tambah unit test & integration test untuk: validasi `:id` UUID (`400`), Layer-1 IP rate-limit & `Retry-After` header (`429`), domain login rate-limit tidak menghitung error `500`, `X-Request-ID`, `/ready`, `Idempotency-Key`, serta error `500` aman tanpa bocor internal details
+
+---
+
 ## CHANGE LOG
 **v3 (sinkron PRD v2 — implementasi s.d. Tahap 3)**
 - **Role disederhanakan:** hapus `WAREHOUSE` / `SHOPPER` dari enum, seed, constants, validator, middleware, sanitizer.

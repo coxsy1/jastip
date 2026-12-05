@@ -1,10 +1,8 @@
-import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { config } from "../config/index.js";
 
-const connectionString = process.env.DATABASE_URL;
-
-const adapter = new PrismaPg({ connectionString });
+const adapter = new PrismaPg({ connectionString: config.database.url });
 
 /**
  * Global Prisma Client singleton instance configured with PostgreSQL driver adapter.

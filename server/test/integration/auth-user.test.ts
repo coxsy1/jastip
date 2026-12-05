@@ -1,3 +1,4 @@
+import "../helpers/test-env.js";
 import { describe, it, before } from "node:test";
 import assert from "node:assert";
 import { app } from "../../src/app.js";

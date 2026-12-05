@@ -16,36 +16,23 @@ const apiRouter = new Hono();
 // 1. SYSTEM & HEALTH CHECK
 // ============================================================================
 apiRouter.get("/health", async (c) => {
-  let dbStatus = "disconnected";
-  try {
-    // Ping DB to ensure deploy readiness probe validity
-    await db.$queryRawUnsafe("SELECT 1");
-    dbStatus = "connected";
-  } catch {
-    dbStatus = "error";
-  }
-
-  const isHealthy = dbStatus === "connected";
-  const payload = {
-    status: isHealthy ? "ok" : "degraded",
-    database: dbStatus,
-    timestamp: new Date().toISOString(),
-  };
-
-  if (!isHealthy) {
-    return c.json(
-      {
-        success: false,
-        message: "Layanan terdegradasi: koneksi database bermasalah",
-        data: payload,
-      },
-      503
-    );
-  }
-
-  return JsonResponse.success(c, payload);
-});
-
+    const ishealthy = await db.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
+    const data = {
+        status: ishealthy ? "ok" : "degraded",
+        database: ishealthy ? "connected" : "disconnected",
+        timestamp: new Date().toISOString(),
+    };
+    return ishealthy 
+    ? JsonResponse.success(c, data) 
+    : c.json(
+                {
+                    success: false,
+                    message: "Layanan terdegradasi: koneksi database bermasalah",
+                    data,
+                },
+                503
+            );
+}); 
 // ============================================================================
 // 2. ADMIN PANEL / BACK OFFICE ROUTES (INTERNAL OPERATIONS)
 // Memerlukan autentikasi JWT + penegakan RBAC (Owner, Admin)

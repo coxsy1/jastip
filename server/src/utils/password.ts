@@ -1,6 +1,5 @@
 import bcrypt from "bcryptjs";
-
-const saltRounds = Number(process.env.BCRYPT_SALT_ROUNDS) || 12;
+import { config } from "../config/index.js";
 
 // Precomputed valid bcrypt hash used for timing attack mitigation when user is not found
 const DUMMY_HASH = "$2a$12$e8eYQv7V7L2k3m5n7o9p1u2w3x4y5z6a7b8c9d0e1f2g3h4i5j6k.";
@@ -23,7 +22,7 @@ export function validatePasswordPolicy(password: string): boolean {
  * Hashes a plaintext password using bcrypt with standard salt rounds.
  */
 export async function hashPassword(plainText: string): Promise<string> {
-  return bcrypt.hash(plainText, saltRounds);
+  return bcrypt.hash(plainText, config.jwt.bcryptSaltRounds);
 }
 
 /**

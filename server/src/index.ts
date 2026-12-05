@@ -1,10 +1,11 @@
 import { serve } from "@hono/node-server";
 import { app } from "./app.js";
 import { config } from "./config/index.js";
+import { logger } from "./utils/logger.js";
 
 const port = config.app.port;
 
-console.log(`Starting ${config.app.name} in ${config.app.env} mode...`);
+logger.info({ port, env: config.app.env }, `Starting ${config.app.name}`);
 
 serve(
   {
@@ -12,6 +13,9 @@ serve(
     port,
   },
   (info) => {
-    console.log(`🚀 Server is running on http://localhost:${info.port}${config.app.apiPrefix}`);
+    logger.info(
+      { port: info.port, apiPrefix: config.app.apiPrefix },
+      `Server is running on http://localhost:${info.port}${config.app.apiPrefix}`
+    );
   }
 );

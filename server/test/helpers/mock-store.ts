@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import "../helpers/test-env.js";
 import { userRepository, type UserEntity } from "../../src/repositories/user.repository.js";
 import { refreshTokenRepository, type RefreshTokenEntity } from "../../src/repositories/refresh-token.repository.js";
 import { customerRepository, type CustomerEntity } from "../../src/repositories/customer.repository.js";
@@ -57,7 +59,7 @@ export async function setupInMemoryStore() {
 
   // Seed default store IHERB
   const iherb: StoreEntity = {
-    id: "store-iherb-001",
+    id: "00000000-0000-4000-8000-000000000001",
     code: "IHERB",
     name: "iHerb",
     baseUrl: "https://www.iherb.com",
@@ -243,7 +245,7 @@ export async function setupInMemoryStore() {
   };
 
   customerRepository.create = async (data) => {
-    const id = `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = crypto.randomUUID();
     const newCust: CustomerEntity = {
       id,
       name: data.name,
@@ -323,7 +325,7 @@ export async function setupInMemoryStore() {
   };
 
   storeRepository.create = async (data) => {
-    const id = `store-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = crypto.randomUUID();
     const newStore: StoreEntity = {
       id,
       code: data.code,
@@ -378,7 +380,7 @@ export async function setupInMemoryStore() {
   };
 
   batchRepository.create = async (data) => {
-    const id = `batch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = crypto.randomUUID();
     const s = stores.get(data.storeId);
     const newBatch: BatchEntity = {
       id,
@@ -532,7 +534,7 @@ export async function setupInMemoryStore() {
   orderRepository.createWithItems = async (data) => {
     const seq = await batchRepository.incrementInvoiceSeq(data.batchId);
     const invoiceCode = formatInvoiceCode(data.batchCode, seq);
-    const id = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = crypto.randomUUID();
     const totals = calculateOrderTotals({
       items: data.items,
       fees: [],
@@ -569,7 +571,7 @@ export async function setupInMemoryStore() {
     orders.set(id, newOrder);
 
     for (const item of data.items) {
-      const itemId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const itemId = crypto.randomUUID();
       orderItems.set(itemId, {
         id: itemId,
         orderId: id,
@@ -615,7 +617,7 @@ export async function setupInMemoryStore() {
   };
 
   orderRepository.addItemAndRecalc = async (orderId, item) => {
-    const itemId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const itemId = crypto.randomUUID();
     orderItems.set(itemId, {
       id: itemId,
       orderId,
