@@ -31,7 +31,8 @@ authRoutes.post(
 authRoutes.post("/register", (c) => {
   return JsonResponse.forbidden(
     c,
-    "Registrasi publik ditutup. Akun baru hanya dapat dibuat oleh Owner via POST /api/v1/users",
+    '',
+    //"Registrasi publik ditutup. Akun baru hanya dapat dibuat oleh Owner via POST /api/v1/users",
     ERROR_CODES.FORBIDDEN
   );
 });
