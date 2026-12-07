@@ -45,12 +45,12 @@ export class UserService {
     };
   }
 
-  async getUserById(id: string): Promise<SanitizedUser> {
+  async getUserById(id: string): Promise<UserListItem> {
     const user = await userRepository.findById(id);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);
     }
-    return sanitizeUser(user);
+    return toUserListItem(user);
   }
 
   async createUser(input: CreateUserInput, actorId?: string): Promise<{ user: SanitizedUser; initialPassword: string }> {

@@ -21,7 +21,7 @@ authRoutes.post(
   "/login",
   zValidator("json", loginSchema, (result, c) => {
     if (!result.success) {
-      return JsonResponse.badRequest(c, "Validasi input login gagal", result.error.issues);
+      return JsonResponse.badRequest(c, "Validasi input login gagal", result.success);
     }
   }),
   (c) => authController.login(c)
@@ -31,8 +31,7 @@ authRoutes.post(
 authRoutes.post("/register", (c) => {
   return JsonResponse.forbidden(
     c,
-    '',
-    //"Registrasi publik ditutup. Akun baru hanya dapat dibuat oleh Owner via POST /api/v1/users",
+    "Registrasi publik ditutup. Akun baru hanya dapat dibuat oleh Owner via POST /api/v1/users",
     ERROR_CODES.FORBIDDEN
   );
 });
