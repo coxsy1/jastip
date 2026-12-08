@@ -53,7 +53,7 @@ export class UserService {
     return toUserListItem(user);
   }
 
-  async createUser(input: CreateUserInput, actorId?: string): Promise<{ user: SanitizedUser; initialPassword: string }> {
+  async createUser(input: CreateUserInput, actorId?: string): Promise<{ user: UserListItem; initialPassword: string }> {
     const email = input.email.toLowerCase().trim();
 
     const existing = await userRepository.findByEmail(email);
@@ -89,7 +89,7 @@ export class UserService {
     });
 
     return {
-      user: sanitizeUser(user),
+      user: toUserListItem(user),
       initialPassword,
     };
   }

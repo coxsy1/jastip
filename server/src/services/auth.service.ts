@@ -19,6 +19,7 @@ import { ERROR_CODES } from "../constants/index.js";
 import { writeAuditLog } from "../utils/audit.js";
 import { loginRateLimiter } from "../utils/rate-limiter.js";
 import type { ClientMeta } from "../types/context.js";
+import { config } from "../config/index.js";
 
 export type { ClientMeta };
 
@@ -225,7 +226,8 @@ export class AuthService {
     const newAccessToken = generateAccessToken(newPayload);
     const newRefreshToken = generateRefreshToken(newPayload);
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const ttlDays = Number(config.jwt.refreshTokenTTLdays) || 7;
+    const expiresAt = new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000);
     await refreshTokenRepository.create({
       userId: user.id,
       token: newRefreshToken,

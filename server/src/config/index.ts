@@ -63,6 +63,7 @@ const configSchema = z
         .string()
         .regex(durationRegex, "JWT_REFRESH_EXPIRES_IN must match e.g. 7d, 24h")
         .default("7d"),
+      refreshTokenTTLdays: z.coerce.number().int().min(1).default(7),
       bcryptSaltRounds: z.coerce.number().int().min(10).max(15).default(12),
     }),
     cors: z.object({

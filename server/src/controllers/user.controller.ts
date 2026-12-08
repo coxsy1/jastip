@@ -112,13 +112,20 @@ export class UserController {
       const actorId = c.get("userId") as string;
       const id = c.req.param("id") as string;
       const body = (await c.req.json().catch(() => ({}))) as ResetPasswordInput;
+      console.log([id, body.newPassword, actorId]); // Debugging line
       const result = await userService.resetPassword(id, body.newPassword, actorId);
+      // Pastikan temporaryPassword tidak pernah di-cache oleh browser/proxy
+      c.header("Cache-Control", "no-store, no-cache, must-revalidate");
+      c.header("Pragma", "no-cache");
       return JsonResponse.success(c, result, "Password pengguna berhasil direset");
     } catch (err: any) {
       if (err instanceof AppError) {
         return JsonResponse.error(c, err.code, err.message, err.statusCode, err.details);
       }
-      return JsonResponse.internalServerError(c, err?.message ?? "Terjadi kesalahan server");
+      // Log error internal di server tanpa membocorkan detail ke client
+      console.error("[UserController.resetPassword] Unexpected error:", err);
+      return JsonResponse.internalServerError(c, "Terjadi kesalahan pada server");
+      //return JsonResponse.internalServerError(c, err?.message ?? "Terjadi kesalahan server");
     }
   }
 }

@@ -7,6 +7,9 @@ import {
   updateUserSchema,
   updateUserStatusSchema,
   resetPasswordSchema,
+  resetPasswordParamSchema,
+  resetPasswordBodySchema,
+  
 } from "../validators/auth.validator.js";
 import { JsonResponse } from "../utils/response.js";
 import { USER_ROLES } from "../constants/index.js";
@@ -55,15 +58,33 @@ userRoutes.patch(
   (c) => userController.toggleStatus(c)
 );
 
-// POST /users/:id/reset-password — Reset password user (password sementara)
+/* POST /users/:id/reset-password — Reset password user (password sementara)
 userRoutes.post(
   "/:id/reset-password",
   zValidator("json", resetPasswordSchema, (result, c) => {
     if (!result.success) {
       return JsonResponse.badRequest(c, "Validasi reset password gagal", result.error.issues);
-    }
+    } 
   }),
   (c) => userController.resetPassword(c)
+  //(c) => {return JsonResponse.success(c, null, "function called but disabled");}
+);
+*/
+userRoutes.post(
+  "/:id/reset-password", 
+  zValidator("param", resetPasswordParamSchema, (result, c) => {
+    if (!result.success) {
+      //return JsonResponse.badRequest(c, "Parameter tidak valid", result.error.issues);
+      //return JsonResponse.badRequest(c, "Parameter tidak valid", result.error.issues.at(0)?.message ?? "Parameter tidak valid");
+      return JsonResponse.badRequest(c, result.error.issues[0]?.message ?? "Input tidak valid");
+    }
+  }),
+  zValidator("json", resetPasswordBodySchema, (result, c) => {
+    if (!result.success) {
+      return JsonResponse.badRequest(c, "Validasi reset password gagal", result.error.issues);
+    }
+  }),
+  (c) =>{return JsonResponse.success(c, "function called but disabled")}// userController.resetPassword(c)
 );
 
 export { userRoutes };

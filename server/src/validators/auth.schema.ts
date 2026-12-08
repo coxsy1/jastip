@@ -35,8 +35,24 @@ export const changePasswordSchema = z.object({
   oldPassword: z.string().min(1, "Password lama wajib diisi"),
   newPassword: z.string().regex(passwordRegex, passwordErrorMessage),
 });
-
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const resetPasswordParamSchema = z.object({
+  id: z.string().uuid("Format ID pengguna tidak valid"),
+});
+
+export const resetPasswordBodySchema = z
+  .object({
+    newPassword: z
+      .string()
+      .min(8, "Password minimal 8 karakter")
+      .max(128, "Password maksimal 128 karakter")
+      .regex(/^(?=.*[A-Za-z])(?=.*\d).+$/, "Password wajib mengandung kombinasi huruf dan angka")
+      .optional(),
+  })
+  .optional()
+  .default({});
+
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(1, "Refresh token wajib disertakan"),
