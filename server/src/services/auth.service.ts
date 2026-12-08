@@ -1,4 +1,4 @@
-import type { LoginInput, RegisterInput, ChangePasswordInput } from "../validators/auth.validator.js";
+import type { LoginInput, RegisterInput, ChangePasswordInput } from "../validators/auth.schema.js";
 import type { UserEntity } from "../repositories/user.repository.js";
 import { userRepository } from "../repositories/user.repository.js";
 import { refreshTokenRepository } from "../repositories/refresh-token.repository.js";
@@ -17,6 +17,10 @@ import {
 import { AppError } from "../utils/error.js";
 import { ERROR_CODES } from "../constants/index.js";
 import { writeAuditLog } from "../utils/audit.js";
+import { loginRateLimiter } from "../utils/rate-limiter.js";
+import type { ClientMeta } from "../types/context.js";
+
+export type { ClientMeta };
 
 export interface AuthTokens {
   accessToken: string;
@@ -24,36 +28,56 @@ export interface AuthTokens {
 }
 
 export interface AuthResult {
-  user: Omit<UserEntity, "password">;
+  user: UserListItem;
   tokens: AuthTokens;
 }
 
-export interface ClientMeta {
-  ip?: string | null;
-  userAgent?: string | null;
-}
+type UserListItem = Omit<
+  UserEntity,
+  "password" | "createdAt" | "updatedAt" | "mustChangePassword" | "lastLoginAt"
+>;
 
 function buildPayload(user: UserEntity): TokenPayload {
   return { userId: user.id, email: user.email, role: user.role };
 }
 
-function sanitizeUser(user: UserEntity): Omit<UserEntity, "password"> {
-  const { password: _p, ...safeUser } = user;
-  return safeUser;
+function toUserListItem(user: UserEntity): UserListItem {
+  const {
+    password: _p,
+    createdAt: _c,
+    updatedAt: _u,
+    mustChangePassword: _m,
+    lastLoginAt: _l,
+    ...listItem
+  } = user;
+  return listItem;
 }
 
 export class AuthService {
   /**
-   * Authenticates user with anti-enumeration protection, records login time,
-   * stores refresh token in multi-device table.
+   * Authenticates user with domain rate-limiting (only credential failures counted),
+   * anti-enumeration protection, records login time, and stores refresh token.
    */
   async login(input: LoginInput, meta?: ClientMeta): Promise<AuthResult> {
     const email = input.email.toLowerCase().trim();
+    const rateLimitKey = `${meta?.ip ?? "127.0.0.1"}:${email}`;
+
+    const { blocked, retryAfterMs } = loginRateLimiter.isBlocked(rateLimitKey);
+    if (blocked) {
+      const retryAfterSec = Math.max(1, Math.ceil(retryAfterMs / 1000));
+      const minutes = Math.ceil(retryAfterMs / 60000);
+      throw AppError.rateLimited(
+        `Terlalu banyak percobaan login gagal. Silakan coba lagi dalam ${minutes} menit.`,
+        { retryAfterMs, retryAfterSec }
+      );
+    }
+
     const user = await userRepository.findByEmail(email);
 
     if (!user) {
-      // Mitigate timing attack & user enumeration
+      // Mitigate timing attack & user enumeration; record credential failure
       await comparePasswordDummy(input.password);
+      loginRateLimiter.recordFailure(rateLimitKey);
       throw AppError.unauthorized("Email atau password salah", ERROR_CODES.INVALID_CREDENTIALS);
     }
 
@@ -64,8 +88,12 @@ export class AuthService {
     }
 
     if (!passwordMatch) {
+      loginRateLimiter.recordFailure(rateLimitKey);
       throw AppError.unauthorized("Email atau password salah", ERROR_CODES.INVALID_CREDENTIALS);
     }
+
+    // Reset rate limiter only on successful authentication
+    loginRateLimiter.reset(rateLimitKey);
 
     // Update last login timestamp
     await userRepository.updateLastLogin(user.id);
@@ -93,7 +121,7 @@ export class AuthService {
       after: { ip: meta?.ip, userAgent: meta?.userAgent },
     });
 
-    return { user: sanitizeUser(user), tokens: { accessToken, refreshToken } };
+    return { user: toUserListItem(user), tokens: { accessToken, refreshToken } };
   }
 
   /**
@@ -137,18 +165,18 @@ export class AuthService {
       ip: meta?.ip,
     });
 
-    return { user: sanitizeUser(user), tokens: { accessToken, refreshToken } };
+    return { user: toUserListItem(user), tokens: { accessToken, refreshToken } };
   }
 
   /**
    * Retrieves profile information of the currently authenticated user.
    */
-  async getProfile(userId: string): Promise<Omit<UserEntity, "password">> {
+  async getProfile(userId: string): Promise<UserListItem> {
     const user = await userRepository.findById(userId);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);
     }
-    return sanitizeUser(user);
+    return toUserListItem(user);
   }
 
   /**
@@ -159,7 +187,10 @@ export class AuthService {
     try {
       payload = verifyRefreshToken<TokenPayload>(token);
     } catch {
-      throw AppError.unauthorized("Refresh token tidak valid atau sudah expired", ERROR_CODES.TOKEN_EXPIRED);
+      throw AppError.unauthorized(
+        "Refresh token tidak valid atau sudah expired",
+        ERROR_CODES.TOKEN_EXPIRED
+      );
     }
 
     const tokenRecord = await refreshTokenRepository.findByToken(token);
@@ -169,7 +200,10 @@ export class AuthService {
       if (tokenRecord) {
         await refreshTokenRepository.revokeAllUserTokens(tokenRecord.userId);
       }
-      throw AppError.unauthorized("Refresh token telah dibatalkan atau terindikasi digunakan ulang", ERROR_CODES.TOKEN_EXPIRED);
+      throw AppError.unauthorized(
+        "Refresh token telah dibatalkan atau terindikasi digunakan ulang",
+        ERROR_CODES.TOKEN_EXPIRED
+      );
     }
 
     if (new Date() > tokenRecord.expiresAt) {

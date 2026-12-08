@@ -3,6 +3,7 @@ import { describe, it, before } from "node:test";
 import assert from "node:assert";
 import { app } from "../../src/app.js";
 import { setupInMemoryStore } from "../helpers/mock-store.js";
+import { userRepository } from "../../src/repositories/user.repository.js";
 import { loginRateLimiter } from "../../src/utils/rate-limiter.js";
 import { ERROR_CODES, USER_ROLES } from "../../src/constants/index.js";
 
@@ -107,11 +108,44 @@ describe("Integration Tests: Tahap 1 (Auth & User Management)", () => {
       });
 
       assert.strictEqual(res.status, 429);
+      assert.ok(Number(res.headers.get("Retry-After")) > 0);
       const body = await res.json();
       assert.strictEqual(body.error.code, ERROR_CODES.RATE_LIMITED);
 
       // Reset limiter for this test key
       loginRateLimiter.reset(`10.0.0.99:${email}`);
+    });
+
+    it("should NOT record login failure on unexpected 500 DB error and should not leak internal message", async () => {
+      const email = "db-error-test@jastipops.com";
+      const originalFindByEmail = userRepository.findByEmail;
+      userRepository.findByEmail = async () => {
+        throw new Error("ECONNREFUSED secret internal db details");
+      };
+
+      try {
+        for (let i = 0; i < 6; i++) {
+          const res = await app.request(`${BASE_URL}/auth/login`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": API_KEY,
+              "x-forwarded-for": "10.0.0.88",
+            },
+            body: JSON.stringify({
+              email,
+              password: "Password123!",
+            }),
+          });
+          assert.strictEqual(res.status, 500);
+          const body = await res.json();
+          assert.strictEqual(body.error.code, ERROR_CODES.INTERNAL_ERROR);
+          assert.strictEqual(body.error.message, "Terjadi kesalahan internal pada server");
+        }
+        assert.strictEqual(loginRateLimiter.isBlocked(`10.0.0.88:${email}`).blocked, false);
+      } finally {
+        userRepository.findByEmail = originalFindByEmail;
+      }
     });
 
     it("should login successfully with valid credentials and return tokens", async () => {
@@ -235,6 +269,19 @@ describe("Integration Tests: Tahap 1 (Auth & User Management)", () => {
         body: JSON.stringify({ email: "admin@jastipops.com", password: "NewSecretPassword2026!" }),
       });
       assert.strictEqual(newLoginRes.status, 200);
+      const newToken = (await newLoginRes.json()).data.tokens.accessToken;
+
+      // Verify logout with Zod-validated body
+      const logoutRes = await app.request(`${BASE_URL}/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": API_KEY,
+          Authorization: `Bearer ${newToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      assert.strictEqual(logoutRes.status, 200);
     });
   });
 

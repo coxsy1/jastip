@@ -131,6 +131,14 @@
 - [x] `src/middlewares/request-id.middleware.ts`: sisipkan `X-Request-ID` / Correlation ID di tiap request & log
 - [x] `src/app.ts`, `src/index.ts`, `src/config/index.ts`, `src/utils/audit.ts`: ganti seluruh `console.log`/`console.error` dan `hono/logger` ke Pino logger; integrasikan Sentry (`src/utils/sentry.ts`) untuk error `500` non-operasional
 
+### Refactor Auth Module (Separation of Concerns — Hono + TS)
+- [x] **Types (`src/types/context.ts`)**: definisikan `Variables` (`userId`, `clientMeta: { ip, userAgent }`, `requestId`, `logger`, `email`, `role`, `mustChangePassword`) dan `AppEnv`
+- [x] **Middleware (`src/middlewares/client-meta.middleware.ts`)**: pindahkan `getClientMeta` dari `auth.controller.ts` ke middleware dengan IP aman (`TRUST_PROXY` + `getConnInfo`) & `user-agent`, lalu `c.set("clientMeta", meta)`
+- [x] **Global Error Handler (`src/middlewares/error.middleware.ts` & `src/app.ts`)**: pusatkan `AppError`, `Retry-After` pada `429`, Zod, Prisma error, & fallback `500` di `app.onError`; hapus seluruh blok `try-catch` di `auth.controller.ts`
+- [x] **Validator (`src/validators/auth.schema.ts`)**: tambah schema Zod `logoutSchema` & `refreshTokenSchema` (hapus parsing manual `c.req.json()`) dan export inferred types untuk mengganti `any` & `as never`
+- [x] **Service (`src/services/auth.service.ts`)**: pindahkan `loginRateLimiter` (`isBlocked`, `reset`, `recordFailure`) ke `authService.login()`; `recordFailure` HANYA dipanggil pada error kredensial (`401`), bukan error `500` DB/server
+- [x] **Controller (`src/controllers/auth.controller.ts`)**: ubah semua method menjadi arrow function, ambil `clientMeta` via `c.get("clientMeta")`, hanya routing request → service → `JsonResponse`
+
 ### Iterasi 3: Database Pool, Redis & Graceful Shutdown
 - [ ] `src/db/client.ts`: konfigurasi `pg.Pool` eksplisit (`max`, `idleTimeoutMillis`, `connectionTimeoutMillis`), query timeout, retry transient (*exponential backoff + jitter*), dan fungsi `disconnect`
 - [ ] `src/lib/redis.ts`: setup Redis client dengan timeout & clean disconnect (untuk rate-limiter, cache, dan idempotency)

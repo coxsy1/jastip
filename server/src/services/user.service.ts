@@ -94,7 +94,7 @@ export class UserService {
     };
   }
 
-  async updateUser(id: string, input: UpdateUserInput, actorId?: string): Promise<SanitizedUser> {
+  async updateUser(id: string, input: UpdateUserInput, actorId?: string): Promise<UserListItem[]> {
     const user = await userRepository.findById(id);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);
@@ -134,10 +134,10 @@ export class UserService {
       after: { name: updated.name, email: updated.email, role: updated.role },
     });
 
-    return sanitizeUser(updated);
+   return [toUserListItem(updated)];
   }
 
-  async toggleStatus(id: string, isActive: boolean, actorId?: string): Promise<SanitizedUser> {
+  async toggleStatus(id: string, isActive: boolean, actorId?: string): Promise<UserListItem[]> {
     const user = await userRepository.findById(id);
     if (!user) {
       throw AppError.notFound("User tidak ditemukan", ERROR_CODES.NOT_FOUND);
@@ -170,7 +170,7 @@ export class UserService {
       after: { isActive },
     });
 
-    return sanitizeUser(updated);
+    return [toUserListItem(updated)];
   }
 
   async resetPassword(id: string, newPassword?: string, actorId?: string): Promise<{ temporaryPassword: string }> {

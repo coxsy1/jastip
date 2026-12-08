@@ -12,3 +12,4 @@ process.env.JWT_REFRESH_EXPIRES_IN = "7d";
 process.env.BCRYPT_SALT_ROUNDS = "10";
 process.env.CORS_ORIGIN = "http://localhost:5173";
 process.env.LOG_LEVEL = "silent";
+process.env.TRUST_PROXY = "true";

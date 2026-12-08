@@ -23,8 +23,8 @@ export class UserController {
 
       const result = await userService.listUsers(filter);
       const meta = buildPaginationMeta(result.total, pagination);
-      console.log("result:", result); // Debugging line
-      console.log("Pagination meta:", meta); // Debugging line
+      //console.log("result:", result); // Debugging line
+      //console.log("Pagination meta:", meta); // Debugging line
       return JsonResponse.success(c, result.users, "Daftar pengguna berhasil diambil", meta as any);
     } catch (err: any) {
       if (err instanceof AppError) {

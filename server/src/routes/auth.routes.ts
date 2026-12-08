@@ -6,25 +6,27 @@ import {
   loginSchema,
   changePasswordSchema,
   refreshTokenSchema,
-} from "../validators/auth.validator.js";
+  logoutSchema,
+} from "../validators/auth.schema.js";
 import { ERROR_CODES } from "../constants/index.js";
 import { JsonResponse } from "../utils/response.js";
+import type { AppEnv } from "../types/context.js";
 
-const authRoutes = new Hono();
+const authRoutes = new Hono<AppEnv>();
 
 // ==========================================
 // 1. PUBLIC ROUTES (Tidak Butuh Autentikasi)
 // ==========================================
 
-// POST /auth/login — Rate limit + anti-enumeration ada di controller
+// POST /auth/login — Rate limit & anti-enumeration ditangani di AuthService
 authRoutes.post(
   "/login",
   zValidator("json", loginSchema, (result, c) => {
     if (!result.success) {
-      return JsonResponse.badRequest(c, "Validasi input login gagal", result.success);
+      return JsonResponse.badRequest(c, "Validasi input login gagal", result.error.issues);
     }
   }),
-  (c) => authController.login(c)
+  authController.login
 );
 
 // POST /auth/register — Ditutup (PRD v2 & TODO Tahap 1: akun hanya dibuat oleh Owner via POST /api/v1/users)
@@ -44,7 +46,7 @@ authRoutes.post(
       return JsonResponse.badRequest(c, "Validasi refresh token gagal", result.error.issues);
     }
   }),
-  (c) => authController.refreshToken(c)
+  authController.refreshToken
 );
 
 // ==========================================
@@ -52,7 +54,7 @@ authRoutes.post(
 // ==========================================
 
 // GET /auth/me — Profil user saat ini
-authRoutes.get("/me", authenticate, (c) => authController.me(c));
+authRoutes.get("/me", authenticate, authController.me);
 
 // PATCH /auth/me/password — Ganti password mandiri (PRD AUTH-3)
 authRoutes.patch(
@@ -63,10 +65,19 @@ authRoutes.patch(
       return JsonResponse.badRequest(c, "Validasi ganti password gagal", result.error.issues);
     }
   }),
-  (c) => authController.changePassword(c)
+  authController.changePassword
 );
 
 // POST /auth/logout — Revoke refresh token
-authRoutes.post("/logout", authenticate, (c) => authController.logout(c));
+authRoutes.post(
+  "/logout",
+  authenticate,
+  zValidator("json", logoutSchema, (result, c) => {
+    if (!result.success) {
+      return JsonResponse.badRequest(c, "Validasi logout gagal", result.error.issues);
+    }
+  }),
+  authController.logout
+);
 
 export { authRoutes };
